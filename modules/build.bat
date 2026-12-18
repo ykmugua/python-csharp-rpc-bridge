@@ -1,21 +1,44 @@
 @echo off
-setlocal
+setlocal EnableDelayedExpansion
 
 set "PROJECT_ROOT=%~dp0.."
 for %%I in ("%~dp0.") do set "BAT_DIR=%%~fI\"
 set "TOOLCHAIN_ROOT=%PROJECT_ROOT%\toolchain"
+set "CONFIG_FILE=%BAT_DIR%build.json"
+set "BACKUP_DIR=%BAT_DIR%bak"
+set "OUTPUT_ROOT="
+set "OUTPUT_DIR="
 set "ZIG_EXE="
 set "ZIG_DIR="
 set "SOURCE_FILE="
 set "MODULE_NAME="
 set "MODULE_ROOT="
-set "OUTPUT_DIR="
 set "BUILD_MODE="
 set "DO_COMPILE=0"
 set "DO_PACK=0"
 set "PUSHED="
 set "BUILD_EXIT_CODE="
 set /a SOURCE_COUNT=0
+
+if not exist "%CONFIG_FILE%" (
+    echo [RPC-BUILD-CONFIG] build.json is required next to build.bat.
+    set "BUILD_EXIT_CODE=1"
+    goto failed
+)
+
+for /f "usebackq delims=" %%A in (`python -c "import json,sys,pathlib; p=pathlib.Path(sys.argv[1]); d=json.loads(p.read_text(encoding='utf-8-sig')); root=d.get('outputRoot'); assert isinstance(root,str) and root.strip(), '[RPC-BUILD-CONFIG] outputRoot is required'; assert pathlib.PurePath(root).is_absolute(), '[RPC-BUILD-CONFIG] outputRoot must be an absolute path: '+root; print(root.rstrip('/\\'))" "%CONFIG_FILE%"`) do set "OUTPUT_ROOT=%%A"
+if errorlevel 1 (
+    echo [RPC-BUILD-CONFIG] Failed to read outputRoot from build.json.
+    set "BUILD_EXIT_CODE=1"
+    goto failed
+)
+if not defined OUTPUT_ROOT (
+    echo [RPC-BUILD-CONFIG] outputRoot was not resolved.
+    set "BUILD_EXIT_CODE=1"
+    goto failed
+)
+
+set "OUTPUT_DIR=%OUTPUT_ROOT%\out\net48"
 
 echo Python files in %BAT_DIR%:
 for %%F in ("%BAT_DIR%*.py") do if exist "%%~fF" call :list_source "%%~fF"
@@ -40,7 +63,7 @@ set "MODULE_ROOT=%BAT_DIR%%MODULE_NAME%"
 
 echo.
 echo Select build mode:
-echo   1 / refresh - regenerate sources, update Python files in out\net48, remove packaged exe
+echo   1 / refresh - regenerate sources, update Python files in %OUTPUT_DIR%, remove packaged exe
 echo   2 / compile - refresh + rebuild the C# DLL
 echo   3 / pack    - compile + package the Python backend with Nuitka/Zig
 set /p "MODE_CHOICE=Select mode (1/2/3 or refresh/compile/pack): "
@@ -63,9 +86,13 @@ if /I "%BUILD_MODE%"=="pack" (
 
 if not exist "%MODULE_ROOT%" mkdir "%MODULE_ROOT%"
 if errorlevel 1 goto failed
-set "OUTPUT_DIR=%MODULE_ROOT%\out\net48"
 if not exist "%OUTPUT_DIR%" mkdir "%OUTPUT_DIR%"
 if errorlevel 1 goto failed
+
+if "%DO_COMPILE%"=="1" (
+    call :backup_source
+    if errorlevel 1 goto failed
+)
 
 pushd "%PROJECT_ROOT%"
 if errorlevel 1 goto failed
@@ -116,7 +143,8 @@ if "%DO_PACK%"=="1" (
 echo.
 echo Build completed successfully (%BUILD_MODE%).
 echo Generated sources: %MODULE_ROOT%\generated\
-echo Build output:      %OUTPUT_DIR%\
+echo Build output:      %OUTPUT_DIR%
+if "%DO_COMPILE%"=="1" echo Source backup:     %BACKUP_DIR%\
 if defined PUSHED popd
 pause
 exit /b 0
@@ -129,6 +157,21 @@ exit /b 0
 :select_source
 set /a SELECTED_SOURCE+=1
 if "%SELECTED_SOURCE%"=="%SOURCE_CHOICE%" set "SOURCE_FILE=%~1"
+exit /b 0
+
+:backup_source
+if not exist "%BACKUP_DIR%" mkdir "%BACKUP_DIR%"
+if errorlevel 1 exit /b 1
+for /f "tokens=1-3 delims=-/: " %%A in ('echo %DATE%') do set "BACKUP_DATE=%%A%%B%%C"
+for /f "tokens=1-3 delims=:. " %%A in ('echo %TIME%') do set "BACKUP_TIME=%%A%%B%%C"
+set "BACKUP_STAMP=%BACKUP_DATE%_%BACKUP_TIME%"
+set "BACKUP_FILE=%BACKUP_DIR%\%MODULE_NAME%_%BACKUP_STAMP%.py"
+copy /Y "%SOURCE_FILE%" "%BACKUP_FILE%" >nul
+if errorlevel 1 (
+    echo [RPC-BUILD-BACKUP] Failed to back up %SOURCE_FILE%.
+    exit /b 1
+)
+echo [%BUILD_MODE%] Backed up source to %BACKUP_FILE%
 exit /b 0
 
 :configure_zig
@@ -165,3 +208,6 @@ echo Build failed. Review the error messages above.
 if defined PUSHED popd
 pause
 exit /b %BUILD_EXIT_CODE%
+
+
+

@@ -1,9 +1,21 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
 import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
+
+
+def _params(params: list[dict]) -> list[dict]:
+    return [
+        {
+            "name": p["name"],
+            "annotation": p["annotation"],
+            "has_default": p["has_default"],
+            "default": p["default"],
+        }
+        for p in params
+    ]
 
 
 def _built_at() -> str:
@@ -25,15 +37,7 @@ def write_meta(module: str, exe_name: str, scanned: dict, out_dir: Path) -> dict
         "functions": [
             {
                 "qualname": f["name"],
-                "params": [
-                    {
-                        "name": p["name"],
-                        "annotation": p["annotation"],
-                        "has_default": p["has_default"],
-                        "default": p["default"],
-                    }
-                    for p in f["params"]
-                ],
+                "params": _params(f["params"]),
                 "return_annotation": f["return_annotation"],
                 "doc": f["doc"],
             }
@@ -42,15 +46,7 @@ def write_meta(module: str, exe_name: str, scanned: dict, out_dir: Path) -> dict
         "classes": [
             {
                 "name": c["name"],
-                "init_params": [
-                    {
-                        "name": p["name"],
-                        "annotation": p["annotation"],
-                        "has_default": p["has_default"],
-                        "default": p["default"],
-                    }
-                    for p in c["init_params"]
-                ],
+                "init_params": _params(c["init_params"]),
                 "fields": [
                     {
                         "name": field["name"],
@@ -63,15 +59,7 @@ def write_meta(module: str, exe_name: str, scanned: dict, out_dir: Path) -> dict
                     {
                         "qualname": f"{c['name']}.{m['name']}",
                         "name": m["name"],
-                        "params": [
-                            {
-                                "name": p["name"],
-                                "annotation": p["annotation"],
-                                "has_default": p["has_default"],
-                                "default": p["default"],
-                            }
-                            for p in m["params"]
-                        ],
+                        "params": _params(m["params"]),
                         "return_annotation": m["return_annotation"],
                         "doc": m["doc"],
                     }
@@ -79,6 +67,21 @@ def write_meta(module: str, exe_name: str, scanned: dict, out_dir: Path) -> dict
                 ],
             }
             for c in scanned["classes"]
+        ],
+        "dtos": [
+            {
+                "name": dto["name"],
+                "init_params": _params(dto["init_params"]),
+                "fields": [
+                    {
+                        "name": field["name"],
+                        "annotation": field["annotation"],
+                        "writable": field["writable"],
+                    }
+                    for field in dto.get("fields", [])
+                ],
+            }
+            for dto in scanned.get("dtos", [])
         ],
     }
     out_dir.mkdir(parents=True, exist_ok=True)

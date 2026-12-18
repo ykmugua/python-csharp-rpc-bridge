@@ -1,18 +1,17 @@
-from __future__ import annotations
+﻿from __future__ import annotations
 
-import json
 import html
+import json
 import keyword
 from pathlib import Path
 
-BASE_TYPES = {"int", "float", "str", "bool"}
+BASE_TYPES = {"int", "float", "str", "bool", "datetime"}
 PY2CS = {
     "int": "int",
     "float": "double",
     "str": "string",
     "bool": "bool",
-    "list": "JsonArray",
-    "dict": "JsonObject",
+    "datetime": "DateTime",
     "None": "void",
 }
 CSHARP_KEYWORDS = {
@@ -42,56 +41,73 @@ def _cs_method(name: str) -> str:
     return _cs_id(name[0].upper() + name[1:] + "_pyf")
 
 
-def _all_base(params: list[dict]) -> bool:
-    return all(
-        param["annotation"] in BASE_TYPES
-        or param["annotation"].startswith(("list[", "dict["))
-        for param in params
-    )
+def _annotation_rank(annotation: str) -> int:
+    rank = 0
+    while annotation.startswith("list[") and annotation.endswith("]"):
+        rank += 1
+        annotation = annotation[5:-1]
+    return rank
 
 
-def _cs_type(annotation: str) -> str:
+def _annotation_leaf_type(annotation: str) -> str:
+    while annotation.startswith("list[") and annotation.endswith("]"):
+        annotation = annotation[5:-1]
+    return annotation
+
+
+def _all_base(params: list[dict], dto_names: set[str] | None = None) -> bool:
+    dto_names = dto_names or set()
+    for param in params:
+        ann = param["annotation"]
+        if ann in BASE_TYPES or ann.startswith("list["):
+            continue
+        if ann in dto_names:
+            continue
+        return False
+    return True
+
+
+def _cs_type(annotation: str, dto_names: set[str] | None = None) -> str:
     if annotation.startswith("list[") and annotation.endswith("]"):
-        return f"{_cs_type(annotation[5:-1])}[]"
-    if annotation.startswith("dict["):
-        return "JsonObject"
+        return f"{_cs_type(annotation[5:-1], dto_names)}[]"
+    dto_names = dto_names or set()
+    if annotation in dto_names:
+        return annotation
     return PY2CS[annotation]
 
 
 def _is_typed_collection(annotation: str) -> bool:
-    return annotation.startswith(("list[", "dict["))
+    return annotation.startswith("list[")
 
 
-def _strong_sig(params: list[dict]) -> str:
+def _strong_sig(params: list[dict], dto_names: set[str] | None = None) -> str:
     return ", ".join(
-        f"{_cs_type(param['annotation'])} {_cs_id(param['name'])}" for param in params
+        f"{_cs_type(param['annotation'], dto_names)} {_cs_id(param['name'])}" for param in params
     )
 
 
-def _init_property(class_info: dict) -> str:
-    class_name = _cs_id(class_info["name"])
-    init_type = f"{class_info['name']}Init"
-    return (
-        f"            /// <summary>Gets the initialization options for {class_info['name']}.</summary>\n"
-        f"            public {init_type} {class_name} {{ get; set; }} = new();"
-    )
+def _json_expr(expression: str, annotation: str, dto_names: set[str] | None = None) -> str:
+    leaf = _annotation_leaf_type(annotation)
+    dto_names = dto_names or set()
+    if leaf == "datetime":
+        if _annotation_rank(annotation) == 0:
+            return f"JsonValue.Create({expression}.ToString(\"O\"))"
+        return f"JsonSerializer.SerializeToNode({expression}.Select(value => value.ToString(\"O\")).ToArray())"
+    if _is_typed_collection(annotation) or leaf in dto_names:
+        return f"JsonSerializer.SerializeToNode({expression})"
+    return f"JsonValue.Create({expression})"
 
 
-def _json_args_expr(params: list[dict]) -> str:
+def _json_args_expr(params: list[dict], dto_names: set[str] | None = None) -> str:
     pairs = ", ".join(
-        f"[{json.dumps(param['name'])}] = "
-        + (
-            f"JsonSerializer.SerializeToNode({_cs_id(param['name'])})"
-            if _is_typed_collection(param["annotation"])
-            else f"JsonValue.Create({_cs_id(param['name'])})"
-        )
+        f"[{json.dumps(param['name'])}] = {_json_expr(_cs_id(param['name']), param['annotation'], dto_names)}"
         for param in params
     )
-    return f"new JsonObject {{ {pairs} }}" if params else "new JsonObject()"
+    return f"new JsonObject {{ {pairs} }}" if pairs else "new JsonObject()"
 
 
-def _ret_cs(annotation: str) -> str:
-    return _cs_type(annotation)
+def _ret_cs(annotation: str, dto_names: set[str] | None = None) -> str:
+    return _cs_type(annotation, dto_names)
 
 
 def _rpc_string(method: str) -> str:
@@ -110,13 +126,14 @@ def _gen_methods(
     class_name: str | None,
     runtime_class: str,
     instance_id: str | None = None,
+    dto_names: set[str] | None = None,
 ) -> str:
     chunks = []
     for method in methods:
-        method_name = method.get("name", method["qualname"])
+        method_name = method.get("name") or method.get("qualname")
         cs_name = _cs_method(method_name)
         rpc_name = f"{class_name}.{method_name}" if class_name else method_name
-        ret_type = _ret_cs(method["return_annotation"])
+        ret_type = _ret_cs(method["return_annotation"], dto_names)
         if class_name is None:
             invocation = f"{runtime_class}.Client.Invoke"
             typed_invocation = f"{runtime_class}.Client.Invoke"
@@ -129,10 +146,7 @@ def _gen_methods(
         invoke_args = _rpc_string(rpc_name)
         if class_name is not None:
             invoke_args += f", {target_id}"
-        single_str_param = (
-            len(method["params"]) == 1
-            and method["params"][0]["annotation"] == "str"
-        )
+        single_str_param = len(method["params"]) == 1 and method["params"][0]["annotation"] == "str"
         json_cs_name = f"{cs_name}_json" if single_str_param else cs_name
         if ret_type == "void":
             chunks.append(
@@ -146,9 +160,9 @@ def _gen_methods(
                 f"        public {static_modifier}{ret_type} {json_cs_name}(string jsonArgs) =>\n"
                 f"            {typed_invocation}<{ret_type}>({invoke_args}, jsonArgs);"
             )
-        if _all_base(method["params"]):
-            signature = _strong_sig(method["params"])
-            args = _json_args_expr(method["params"])
+        if _all_base(method["params"], dto_names):
+            signature = _strong_sig(method["params"], dto_names)
+            args = _json_args_expr(method["params"], dto_names)
             if ret_type == "void":
                 chunks.append(
                     f"{_xml_summary(method['doc'])}\n"
@@ -272,6 +286,7 @@ namespace ModulePlatform
 FUNCTIONS_TEMPLATE = """// <auto-generated/> Do not edit.
 #nullable enable
 using System;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -326,28 +341,41 @@ namespace ModulePlatform
 }}
 """
 
+DTO_TEMPLATE = """// <auto-generated/> Do not edit.
+#nullable enable
+using System;
 
-def _factory_init(class_info: dict) -> str:
+namespace ModulePlatform
+{{
+    /// <summary>Represents the by-value Python DTO {class_name}.</summary>
+    public sealed class {class_name}
+    {{
+{properties}
+    }}
+}}
+"""
+
+
+def _factory_init(class_info: dict, dto_names: set[str] | None = None) -> str:
     lines = []
     for param in class_info["init_params"]:
         name = _cs_id(param["name"])
+        expression = _json_expr(name, param["annotation"], dto_names)
         if param["has_default"]:
             lines.extend([
                 f"            if ({name} is {{ }} value_{name})",
-                f'                initParams[{json.dumps(param["name"])}] = JsonValue.Create(value_{name});',
+                f'                initParams[{json.dumps(param["name"])}] = {_json_expr("value_" + name, param["annotation"], dto_names)};',
             ])
         else:
-            lines.append(
-                f'            initParams[{json.dumps(param["name"])}] = JsonValue.Create({name});'
-            )
+            lines.append(f'            initParams[{json.dumps(param["name"])}] = {expression};')
     return "\n".join(lines)
 
 
-def _factory_signature(class_info: dict) -> str:
+def _factory_signature(class_info: dict, dto_names: set[str] | None = None) -> str:
     parameters = []
     for param in class_info["init_params"]:
         name = _cs_id(param["name"])
-        cs_type = PY2CS[param["annotation"]]
+        cs_type = _cs_type(param["annotation"], dto_names)
         if param["has_default"]:
             parameters.append(f"{cs_type}? {name} = null")
         else:
@@ -355,11 +383,23 @@ def _factory_signature(class_info: dict) -> str:
     return ", ".join(parameters)
 
 
-def _gen_properties(fields: list[dict], class_name: str, runtime_class: str) -> str:
+def _dto_properties(class_info: dict, dto_names: set[str] | None = None) -> str:
+    lines = []
+    for field in class_info["fields"]:
+        cs_name = _cs_property(field["name"])
+        cs_type = _cs_type(field["annotation"], dto_names)
+        lines.append(
+            f"        /// <summary>Gets or sets the Python field {field['name']}.</summary>\n"
+            f"        public {cs_type} {cs_name} {{ get; set; }}"
+        )
+    return "\n\n".join(lines)
+
+
+def _gen_properties(fields: list[dict], class_name: str, runtime_class: str, dto_names: set[str] | None = None) -> str:
     properties = []
     for field in fields:
         name = _cs_property(field["name"])
-        cs_type = _cs_type(field["annotation"])
+        cs_type = _cs_type(field["annotation"], dto_names)
         request = (
             f'new JsonObject {{ ["class_name"] = "{class_name}", '
             f'["member_name"] = "{field["name"]}" }}'
@@ -371,11 +411,7 @@ def _gen_properties(fields: list[dict], class_name: str, runtime_class: str) -> 
         access = "read and write" if field["writable"] else "read-only"
         summary = f"Gets the {access} Python instance field {field['name']}."
         if field["writable"]:
-            value = (
-                f"JsonSerializer.SerializeToNode(value)"
-                if _is_typed_collection(field["annotation"])
-                else "JsonValue.Create(value)"
-            )
+            value = _json_expr("value", field["annotation"], dto_names)
             setter_request = (
                 f'new JsonObject {{ ["class_name"] = "{class_name}", '
                 f'["member_name"] = "{field["name"]}", ["value"] = {value} }}'
@@ -400,6 +436,7 @@ def _gen_properties(fields: list[dict], class_name: str, runtime_class: str) -> 
 def gen_csharp(meta: dict, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     module = "".join(part.capitalize() for part in meta["module"].split("_"))
+    dto_names = {dto["name"] for dto in meta.get("dtos", [])}
     runtime = RUNTIME_TEMPLATE.format(
         module=module,
         exe_name=json.dumps(meta["exe_name"]),
@@ -409,25 +446,31 @@ def gen_csharp(meta: dict, out_dir: Path) -> None:
 
     functions = FUNCTIONS_TEMPLATE.format(
         module=module,
-        methods=_gen_methods(meta["functions"], None, f"{module}Runtime"),
+        methods=_gen_methods(meta["functions"], None, f"{module}Runtime", dto_names=dto_names),
     )
     (out_dir / f"{module}Functions.cs").write_text(functions, encoding="utf-8", newline="\n")
 
-    for cls in meta["classes"]:
+    proxy_classes = [cls for cls in meta["classes"] if cls["name"] not in dto_names]
+    for cls in proxy_classes:
         generated = CLASS_TEMPLATE.format(
             module=module,
             class_name=cls["name"],
-            factory_signature=_factory_signature(cls),
-            factory_init=_factory_init(cls),
-            properties=_gen_properties(cls.get("fields", []), cls["name"], f"{module}Runtime"),
+            factory_signature=_factory_signature(cls, dto_names),
+            factory_init=_factory_init(cls, dto_names),
+            properties=_gen_properties(cls.get("fields", []), cls["name"], f"{module}Runtime", dto_names),
             methods=_gen_methods(
-                cls["methods"],
-                cls["name"],
-                f"{module}Runtime",
-                instance_id="_instanceId",
+                cls["methods"], cls["name"], f"{module}Runtime", instance_id="_instanceId", dto_names=dto_names
             ),
         )
         (out_dir / f"{cls['name']}.cs").write_text(generated, encoding="utf-8", newline="\n")
         obsolete_proxy = out_dir / f"{cls['name']}Instance.cs"
         if obsolete_proxy.exists():
             obsolete_proxy.unlink()
+
+    for dto in meta.get("dtos", []):
+        generated = DTO_TEMPLATE.format(
+            class_name=dto["name"],
+            properties=_dto_properties(dto, dto_names),
+        )
+        (out_dir / f"{dto['name']}.cs").write_text(generated, encoding="utf-8", newline="\n")
+

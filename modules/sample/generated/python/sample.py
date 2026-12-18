@@ -1,9 +1,12 @@
-import matplotlib.pyplot as plt
+from datetime import datetime
+
 import modules.model1 as model1
 
 
 def show_chart(values: list[float], kind: str = "line", title: str = "Chart") -> None:
     """Write state: block the RPC backend and show a chart window."""
+    import matplotlib.pyplot as plt
+
     plt.close("all")
     plt.rcParams["font.sans-serif"] = ["Microsoft YaHei"]
     plt.rcParams["axes.unicode_minus"] = False
@@ -50,14 +53,38 @@ def echo_bools(values: list[bool]) -> list[bool]:
     return values
 
 
-def echo_records(values: list[dict[str, int]]) -> list[dict[str, int]]:
-    """Return an array of JSON objects unchanged."""
+def echo_int_matrix(values: list[list[int]]) -> list[list[int]]:
+    """Return a two-dimensional integer array unchanged."""
     return values
 
 
 def echo_aaa(values: str) -> str:
-    """Return an array of JSON objects unchanged."""
+    """Return the input string with a suffix."""
     return "received: " + values + "endout"
+
+
+class Class_a:
+    def __init__(self, data_1: str, data_2: int, data_3: datetime) -> None:
+        self.data_1: str = data_1
+        self.data_2: int = data_2
+        self.data_3: datetime = data_3
+
+
+class Class_b:
+    def __init__(self, data_1: Class_a, data_2: int) -> None:
+        self.data_1: Class_a = data_1
+        self.data_2: int = data_2
+
+
+def fun_b(a: str, b: int) -> Class_a:
+    """Return a DTO containing a datetime."""
+    return Class_a(a, b, datetime.now())
+
+
+def fun_c(a: Class_b) -> int:
+    """Read a nested DTO value."""
+    print(a.data_1.data_2)
+    return a.data_1.data_2
 
 
 class TextProcessor:

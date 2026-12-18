@@ -1,8 +1,9 @@
-"""Generated single-threaded framed-JSON RPC server; do not edit."""
+﻿"""Generated single-threaded framed-JSON RPC server; do not edit."""
 import json
 import struct
 import sys
 import traceback
+from datetime import datetime
 
 
 MAX_FRAME = 64 * 1024 * 1024
@@ -60,6 +61,69 @@ def _error(request_id, kind, message, trace=""):
     }
 
 
+def _annotation_rank(annotation):
+    rank = 0
+    while isinstance(annotation, str) and annotation.startswith("list[") and annotation.endswith("]"):
+        rank += 1
+        annotation = annotation[5:-1]
+    return rank
+
+
+def _leaf_type(annotation):
+    while isinstance(annotation, str) and annotation.startswith("list[") and annotation.endswith("]"):
+        annotation = annotation[5:-1]
+    return annotation
+
+
+def _decode_value(value, annotation):
+    if annotation in {"int", "float", "str", "bool"} or value is None:
+        return value
+    if annotation == "datetime":
+        if isinstance(value, datetime):
+            return value
+        return datetime.fromisoformat(value)
+    if annotation and _annotation_rank(annotation) > 0:
+        inner = annotation[5:-1]
+        return [_decode_value(item, inner) for item in value]
+    leaf = _leaf_type(annotation) if annotation else ""
+    if leaf in INTERFACE.get("dtos", {}):
+        if not isinstance(value, dict):
+            raise TypeError(f"{leaf} must be a JSON object")
+        cls = getattr(BUSINESS, leaf)
+        fields = INTERFACE["dtos"][leaf]["fields"]
+        kwargs = {name: _decode_value(value.get(name), field_ann) for name, field_ann in fields.items()}
+        return cls(**kwargs)
+    return value
+
+
+def _encode_value(value, annotation):
+    if annotation in {"int", "float", "str", "bool"} or value is None:
+        return value
+    if annotation == "datetime":
+        if isinstance(value, datetime):
+            return value.isoformat()
+        return value
+    if annotation and annotation.startswith("list[") and annotation.endswith("]"):
+        inner = annotation[5:-1]
+        return [_encode_value(item, inner) for item in value]
+    leaf = _leaf_type(annotation) if annotation else ""
+    if leaf in INTERFACE.get("dtos", {}):
+        fields = INTERFACE["dtos"][leaf]["fields"]
+        return {
+            name: _encode_value(getattr(value, name), field_ann)
+            for name, field_ann in fields.items()
+        }
+    return value
+
+
+def _decode_params(params, signature):
+    result = {}
+    by_name = {p["name"]: p["annotation"] for p in signature.get("params", [])}
+    for name, value in params.items():
+        result[name] = _decode_value(value, by_name[name]) if name in by_name else value
+    return result
+
+
 def _handle(request):
     request_id = request.get("id")
     method = request.get("method")
@@ -69,76 +133,75 @@ def _handle(request):
     if not isinstance(params, dict):
         return _error(request_id, "InvalidRequest", "params must be a JSON object")
 
-    if method == "__ping":
-        return {"id": request_id, "result": {"ok": True}}
-    if method == "__instance":
-        class_name = params.get("class_name")
-        if class_name not in INTERFACE["classes"]:
-            return _error(request_id, "NoSuchClass", str(class_name))
-        instance_id = params.get("instance_id")
-        if not isinstance(instance_id, str) or not instance_id:
-            return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
-        key = (class_name, instance_id)
-        if key in INSTANCES:
-            return _error(request_id, "AlreadyInitialized", f"{class_name}:{instance_id}")
-        init_params = params.get("init_params", {})
-        if not isinstance(init_params, dict):
-            return _error(request_id, "InvalidRequest", "init_params must be a JSON object")
-        try:
+    try:
+        if method == "__ping":
+            return {"id": request_id, "result": {"ok": True}}
+        if method == "__instance":
+            class_name = params.get("class_name")
+            instance_id = params.get("instance_id")
+            if class_name not in INTERFACE["classes"]:
+                return _error(request_id, "NoSuchClass", str(class_name))
+            if not isinstance(instance_id, str) or not instance_id:
+                return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
+            key = (class_name, instance_id)
+            if key in INSTANCES:
+                return _error(request_id, "AlreadyInitialized", f"{class_name}:{instance_id}")
+            init_params = params.get("init_params", {})
+            if not isinstance(init_params, dict):
+                return _error(request_id, "InvalidRequest", "init_params must be a JSON object")
+            init_params = _decode_params(init_params, INTERFACE["classes"][class_name])
             cls = getattr(BUSINESS, class_name)
             INSTANCES[key] = cls(**init_params)
             return {"id": request_id, "result": None}
-        except Exception as exc:
-            return _error(request_id, "InitFailed", f"{class_name}{init_params}: {exc}", traceback.format_exc())
-
-    if method == "__dispose_instance":
-        class_name = params.get("class_name")
-        instance_id = params.get("instance_id")
-        if class_name not in INTERFACE["classes"]:
-            return _error(request_id, "NoSuchClass", str(class_name))
-        if not isinstance(instance_id, str) or not instance_id:
-            return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
-        key = (class_name, instance_id)
-        if key not in INSTANCES:
-            return _error(request_id, "NoSuchInstance", f"{class_name}:{instance_id}")
-        del INSTANCES[key]
-        return {"id": request_id, "result": None}
-
-    if method in {"__get_member", "__set_member"}:
-        class_name = params.get("class_name")
-        member_name = params.get("member_name")
-        if not isinstance(class_name, str):
-            return _error(request_id, "InvalidRequest", "class_name must be a string")
-        if not isinstance(member_name, str):
-            return _error(request_id, "InvalidRequest", "member_name must be a string")
-        if class_name not in INTERFACE["members"]:
-            return _error(request_id, "NoSuchClass", str(class_name))
-        if member_name not in INTERFACE["members"][class_name]:
-            return _error(request_id, "NoSuchMember", str(member_name))
-        if method == "__set_member" and member_name not in INTERFACE["writable_members"].get(class_name, []):
-            return _error(request_id, "ReadOnlyMember", f"{class_name}.{member_name}")
-        instance_id = request.get("instance_id")
-        if not isinstance(instance_id, str) or not instance_id:
-            return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
-        instance = INSTANCES.get((class_name, instance_id))
-        if instance is None:
-            return _error(request_id, "NotInitialized", f"{class_name}:{instance_id}")
-        try:
+        if method == "__dispose_instance":
+            class_name = params.get("class_name")
+            instance_id = params.get("instance_id")
+            if class_name not in INTERFACE["classes"]:
+                return _error(request_id, "NoSuchClass", str(class_name))
+            if not isinstance(instance_id, str) or not instance_id:
+                return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
+            key = (class_name, instance_id)
+            if key not in INSTANCES:
+                return _error(request_id, "NoSuchInstance", f"{class_name}:{instance_id}")
+            del INSTANCES[key]
+            return {"id": request_id, "result": None}
+        if method in {"__get_member", "__set_member"}:
+            class_name = params.get("class_name")
+            member_name = params.get("member_name")
+            if not isinstance(class_name, str):
+                return _error(request_id, "InvalidRequest", "class_name must be a string")
+            if not isinstance(member_name, str):
+                return _error(request_id, "InvalidRequest", "member_name must be a string")
+            class_info = INTERFACE["classes"].get(class_name)
+            if class_info is None:
+                return _error(request_id, "NoSuchClass", str(class_name))
+            if member_name not in class_info["members"]:
+                return _error(request_id, "NoSuchMember", str(member_name))
+            if method == "__set_member" and member_name not in class_info["writable_members"]:
+                return _error(request_id, "ReadOnlyMember", f"{class_name}.{member_name}")
+            instance_id = request.get("instance_id")
+            if not isinstance(instance_id, str) or not instance_id:
+                return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
+            instance = INSTANCES.get((class_name, instance_id))
+            if instance is None:
+                return _error(request_id, "NotInitialized", f"{class_name}:{instance_id}")
+            annotation = class_info["members"][member_name]
             if method == "__get_member":
-                return {"id": request_id, "result": getattr(instance, member_name)}
+                return {"id": request_id, "result": _encode_value(getattr(instance, member_name), annotation)}
             if "value" not in params:
                 return _error(request_id, "InvalidRequest", "value is required")
-            setattr(instance, member_name, params["value"])
+            setattr(instance, member_name, _decode_value(params["value"], annotation))
             return {"id": request_id, "result": None}
-        except Exception as exc:
-            return _error(request_id, type(exc).__name__, str(exc), traceback.format_exc())
 
-    try:
         if method in INTERFACE["functions"]:
-            result = getattr(BUSINESS, method)(**params)
-        elif "." in method:
+            signature = INTERFACE["functions"][method]
+            decoded = _decode_params(params, signature)
+            result = getattr(BUSINESS, method)(**decoded)
+            return {"id": request_id, "result": _encode_value(result, signature["return_annotation"])}
+        if "." in method:
             class_name, member = method.split(".", 1)
-            if member not in INTERFACE["classes"].get(class_name, []):
+            class_info = INTERFACE["classes"].get(class_name)
+            if class_info is None or member not in class_info["methods"]:
                 return _error(request_id, "NoSuchMethod", method)
             instance_id = request.get("instance_id")
             if not isinstance(instance_id, str) or not instance_id:
@@ -146,10 +209,11 @@ def _handle(request):
             instance = INSTANCES.get((class_name, instance_id))
             if instance is None:
                 return _error(request_id, "NotInitialized", f"{class_name}:{instance_id}")
-            result = getattr(instance, member)(**params)
-        else:
-            return _error(request_id, "NoSuchMethod", method)
-        return {"id": request_id, "result": result}
+            signature = class_info["methods"][member]
+            decoded = _decode_params(params, signature)
+            result = getattr(instance, member)(**decoded)
+            return {"id": request_id, "result": _encode_value(result, signature["return_annotation"])}
+        return _error(request_id, "NoSuchMethod", method)
     except Exception as exc:
         return _error(request_id, type(exc).__name__, str(exc), traceback.format_exc())
 

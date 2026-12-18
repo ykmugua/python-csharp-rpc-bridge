@@ -6,20 +6,18 @@ def add(a: int, b: int) -> int:
     return a + b
 
 
-def summarize(values: list) -> dict:
-    """Summarize values; returns {count, sum, mean}."""
-    count = len(values)
-    total = float(sum(values))
-    return {"count": count, "sum": total, "mean": total / count if count else 0.0}
+def summarize(values: list[int]) -> list[int]:
+    """Return the input values for RPC tests."""
+    return values
 
 
 class TextProcessor:
     """A stateful processor; each instance tracks its own normalize calls."""
 
     def __init__(self, lang: str = "en", verbose: bool = False) -> None:
-        self.lang = lang
-        self.verbose = verbose
-        self.calls = 0
+        self.lang: str = lang
+        self.verbose: bool = verbose
+        self.calls: int = 0
 
     def normalize(self, text: str) -> str:
         """Write state by incrementing calls, then normalize whitespace."""

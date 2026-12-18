@@ -1,8 +1,8 @@
 {
   "module": "sample",
   "exe_name": "sample_rpc.exe",
-  "source_hash": "3bdc04760c643b7a71193afeb8d05c17cc2e1f88b1fd37807e125f37cd1416a3",
-  "built_at": "2026-11-19T06:52:48+00:00",
+  "source_hash": "01d3ee33030fdc994dc77bff6adba57bb9adddd9c4796999ece1e740ec0067a9",
+  "built_at": "1970-01-01T00:00:00+00:00",
   "functions": [
     {
       "qualname": "show_chart",
@@ -107,17 +107,17 @@
       "doc": "Return a boolean array unchanged."
     },
     {
-      "qualname": "echo_records",
+      "qualname": "echo_int_matrix",
       "params": [
         {
           "name": "values",
-          "annotation": "list[dict[str, int]]",
+          "annotation": "list[list[int]]",
           "has_default": false,
           "default": null
         }
       ],
-      "return_annotation": "list[dict[str, int]]",
-      "doc": "Return an array of JSON objects unchanged."
+      "return_annotation": "list[list[int]]",
+      "doc": "Return a two-dimensional integer array unchanged."
     },
     {
       "qualname": "echo_aaa",
@@ -130,10 +130,113 @@
         }
       ],
       "return_annotation": "str",
-      "doc": "Return an array of JSON objects unchanged."
+      "doc": "Return the input string with a suffix."
+    },
+    {
+      "qualname": "fun_b",
+      "params": [
+        {
+          "name": "a",
+          "annotation": "str",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "b",
+          "annotation": "int",
+          "has_default": false,
+          "default": null
+        }
+      ],
+      "return_annotation": "Class_a",
+      "doc": "Return a DTO containing a datetime."
+    },
+    {
+      "qualname": "fun_c",
+      "params": [
+        {
+          "name": "a",
+          "annotation": "Class_b",
+          "has_default": false,
+          "default": null
+        }
+      ],
+      "return_annotation": "int",
+      "doc": "Read a nested DTO value."
     }
   ],
   "classes": [
+    {
+      "name": "Class_a",
+      "init_params": [
+        {
+          "name": "data_1",
+          "annotation": "str",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "data_2",
+          "annotation": "int",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "data_3",
+          "annotation": "datetime",
+          "has_default": false,
+          "default": null
+        }
+      ],
+      "fields": [
+        {
+          "name": "data_1",
+          "annotation": "str",
+          "writable": true
+        },
+        {
+          "name": "data_2",
+          "annotation": "int",
+          "writable": true
+        },
+        {
+          "name": "data_3",
+          "annotation": "datetime",
+          "writable": true
+        }
+      ],
+      "methods": []
+    },
+    {
+      "name": "Class_b",
+      "init_params": [
+        {
+          "name": "data_1",
+          "annotation": "Class_a",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "data_2",
+          "annotation": "int",
+          "has_default": false,
+          "default": null
+        }
+      ],
+      "fields": [
+        {
+          "name": "data_1",
+          "annotation": "Class_a",
+          "writable": true
+        },
+        {
+          "name": "data_2",
+          "annotation": "int",
+          "writable": true
+        }
+      ],
+      "methods": []
+    },
     {
       "name": "TextProcessor",
       "init_params": [
@@ -188,6 +291,77 @@
           "params": [],
           "return_annotation": "int",
           "doc": "Read state by returning the number of normalize calls."
+        }
+      ]
+    }
+  ],
+  "dtos": [
+    {
+      "name": "Class_a",
+      "init_params": [
+        {
+          "name": "data_1",
+          "annotation": "str",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "data_2",
+          "annotation": "int",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "data_3",
+          "annotation": "datetime",
+          "has_default": false,
+          "default": null
+        }
+      ],
+      "fields": [
+        {
+          "name": "data_1",
+          "annotation": "str",
+          "writable": true
+        },
+        {
+          "name": "data_2",
+          "annotation": "int",
+          "writable": true
+        },
+        {
+          "name": "data_3",
+          "annotation": "datetime",
+          "writable": true
+        }
+      ]
+    },
+    {
+      "name": "Class_b",
+      "init_params": [
+        {
+          "name": "data_1",
+          "annotation": "Class_a",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "data_2",
+          "annotation": "int",
+          "has_default": false,
+          "default": null
+        }
+      ],
+      "fields": [
+        {
+          "name": "data_1",
+          "annotation": "Class_a",
+          "writable": true
+        },
+        {
+          "name": "data_2",
+          "annotation": "int",
+          "writable": true
         }
       ]
     }

@@ -1,133 +1,144 @@
-# AI 生成 Python 业务代码规范
+﻿# AI 生成 Python 代码规范
 
-本文面向为 Python-C# RPC Bridge 生成或编写业务模块的 AI。生成代码必须符合本规范；扫描器不支持的写法会导致模块构建失败。规范以当前 `scanner.py` 和 C# 生成器实际支持的能力为准。
+本规范用于在 `modules/` 下生成可被 Python-C# RPC Bridge 扫描、生成和调用的 Python 业务模块。
 
-## 1. 输出要求
+## 1. 顶层结构
 
-1. 只输出业务模块源码及其确实需要的本地辅助 `.py` 文件，不要修改 `generated/` 下的文件。
-2. 业务入口文件放在 `modules/` 下，文件名使用合法 Python 标识符，例如 `order_service.py`。
-3. 业务入口只放导入、模块文档字符串、函数和类。不要在模块顶层执行初始化、打印、读写文件或调用业务函数。
-4. 所有对 C# 暴露的函数、构造函数参数和实例方法参数/返回值都必须写受支持的类型注解。
-5. 函数和方法只负责业务逻辑；避免把未验证的外部输入当作可信数据。
-6. 如果需求无法用本规范支持的接口表达，应先说明缺少的桥接能力，不要臆造 C# API 或绕过扫描器约束。
+入口模块只允许：
 
-## 2. 允许的模块结构
-
-入口模块顶层允许：
-
-- `import` 和绝对 `from ... import ...`
 - 模块文档字符串
-- 普通同步函数
-- 普通类
+- 静态导入
+- 函数定义
+- 类定义
+
+禁止模块级赋值、可执行语句、装饰器、异步函数、位置专用参数、`*args`、`**kwargs`、`global`、`nonlocal` 和 `await`。
+
+## 2. 函数规则
+
+- 函数名必须符合 Python 标识符规则，且生成后的 C# 方法名不能冲突。
+- 所有参数和返回值都必须有受支持的类型注解。
+- 函数文档字符串会生成到 C# XML 注释中。
+- 返回值不支持 `None` 以外的空值语义；`None` 只表示无返回值。
 
 示例：
 
 ```python
-from helpers.text import normalize_text
-
-
-def normalize(value: str) -> str:
-    """Normalize user-provided text."""
-    return normalize_text(value)
+def echo_matrix(values: list[list[int]]) -> list[list[int]]:
+    """Return a two-dimensional integer array unchanged."""
+    return values
 ```
 
-本地静态导入的 `.py` 依赖会递归复制到后端目录，并保留包目录结构。入口业务文件不要使用相对导入。动态导入、运行时才拼出的模块名和第三方包不会由本地依赖收集器自动复制；第三方依赖必须由运行环境或打包配置另行提供。
+## 3. 支持的类型和 C# 映射
 
-禁止在入口模块顶层定义变量、常量、类型别名、实例或执行语句；不要使用 `if __name__ == "__main__":`。被导入的辅助模块不经过业务接口扫描，但应保持导入时无副作用。
+| Python 注解 | C# 类型 | 用法 |
+| --- | --- | --- |
+| `int` | `int` | 整数 |
+| `float` | `double` | 浮点数 |
+| `str` | `string` | 文本 |
+| `bool` | `bool` | 布尔值 |
+| `datetime` | `System.DateTime` | ISO-8601 日期时间 |
+| `list[int]` | `int[]` | 整数数组 |
+| `list[float]` | `double[]` | 浮点数组 |
+| `list[str]` | `string[]` | 字符串数组 |
+| `list[bool]` | `bool[]` | 布尔数组 |
+| `list[datetime]` | `DateTime[]` | 日期时间数组 |
+| `list[list[int]]` | `int[][]` | 二维整数数组 |
+| `list[list[float]]` | `double[][]` | 二维浮点数组 |
+| `list[list[str]]` | `string[][]` | 二维字符串数组 |
+| `list[list[bool]]` | `bool[][]` | 二维布尔数组 |
+| `list[list[datetime]]` | `DateTime[][]` | 二维日期时间数组 |
+| DTO 类 | 同名 C# DTO 类 | 按值数据对象 |
+| `None`（仅返回值） | `void` | 无返回值 |
 
-## 3. 函数与参数
+数组只支持一维和二维，元素只能是基础标量或 `datetime`。三维及以上数组会报 `RPC-SCAN-ARRAY-RANK`。
 
-- 必须使用 `def`，不支持 `async def`。
-- 每个参数和返回值都必须有类型注解；无返回值使用 `-> None`。
-- 不支持装饰器、仅位置参数、`*args` 和 `**kwargs`。
-- 默认值必须是标量字面值：字符串、整数、小数或布尔值。不要使用函数调用、变量、列表或字典作为默认值。
-- 参数名和函数名必须是合法 Python 标识符；避免 Python 关键字及可能冲突的名称。
-- 支持普通参数和关键字专用参数。
+以下写法不支持：
 
 ```python
-def find_item(item_id: int, include_archived: bool = False) -> str:
-    """Find an item and return its display name."""
-    return str(item_id)
+dict
+dict[str, int]
+dict[str, list[float]]
+list[dict[str, int]]
+list[list[list[int]]]
+Optional[int]
+int | str
+tuple
+set
+enum
+Any
 ```
 
-单个 `str` 参数的方法在 C# 侧会生成业务字符串重载；原始 JSON 参数入口带 `_json` 后缀。其他参数可直接映射成强类型 C# 参数时，生成器也会提供强类型重载。
+`dict`、`dict[...]` 和包含 `dict` 的 `list` 会报 `RPC-SCAN-TYPE-DICT`。如果确实需要动态 JSON，请用 `str` 作为接口参数或返回值，并在 Python 函数内部调用 `json.loads` / `json.dumps`。
 
-## 4. 支持的类型和 C# 映射
+## 4. DTO 规则
 
-| Python 注解                | C# 类型          | 用法                       |
-| -------------------------- | ---------------- | -------------------------- |
-| `int`                    | `int`          | 整数                       |
-| `float`                  | `double`       | 浮点数                     |
-| `str`                    | `string`       | 文本                       |
-| `bool`                   | `bool`         | 布尔值                     |
-| `list`                   | `JsonArray`    | 未声明元素类型的 JSON 数组 |
-| `dict`                   | `JsonObject`   | 未声明键值类型的 JSON 对象 |
-| `None`（仅返回值）       | `void`         | 无返回值                   |
-| `list[int]`              | `int[]`        | 整数数组                   |
-| `list[float]`            | `double[]`     | 浮点数组                   |
-| `list[str]`              | `string[]`     | 字符串数组                 |
-| `list[bool]`             | `bool[]`       | 布尔数组                   |
-| `list[dict[str, int]]`   | `JsonObject[]` | JSON 对象数组              |
-| `dict[str, int]`         | `JsonObject`   | JSON 对象                  |
-| `dict[str, list[float]]` | `JsonObject`   | 值包含浮点数组的 JSON 对象 |
+DTO 是按值传输的普通数据类，不是远程对象。
 
-`list[...]` 只支持一维数组，元素可以是受支持的基础类型或 `dict`；不支持 `list[list[T]]` 等多维数组。带元素类型的集合参数可生成强类型 C# 重载；不带元素类型的 `list`/`dict` 参数使用 `string jsonArgs` JSON 入口。返回类型按上表映射。
+一个类被识别为 DTO，必须满足：
 
-不支持 `Optional`、联合类型、元组、集合、枚举、自定义类、`Any`、非字符串字典键及其他泛型类型。不要写 `list[None]`、`dict[int, str]` 或 `list[tuple]`。
+- 没有实例方法；
+- 有 `__init__`；
+- `__init__` 返回注解为 `None`；
+- 所有字段在 `__init__` 中显式注解并初始化；
+- `__init__` 参数名和顺序与字段一致；
+- 字段类型为本规范支持的基础类型、`datetime` 或其他 DTO。
 
-## 5. 类与实例方法
+示例：
 
-- 只支持普通类：不使用继承、元类、类装饰器或方法装饰器。
-- 类体中只能包含类文档字符串、`__init__` 和实例方法；不能声明类变量、属性、嵌套类或静态/类方法。
-- 实例方法第一个参数必须为 `self`。所有其余参数及返回值遵循本规范的类型要求。
-- 如果定义 `__init__`，返回注解必须为 `-> None`；构造参数只支持 `int`、`float`、`str`、`bool`，默认值为标量字面值。
-- 实例方法的文档字符串必须表明它是读取还是写入状态，可使用 `Read`/`Write` 或“读”/“写”。
+```python
+from datetime import datetime
+
+class Class_a:
+    def __init__(self, data_1: str, data_2: int, data_3: datetime) -> None:
+        self.data_1: str = data_1
+        self.data_2: int = data_2
+        self.data_3: datetime = data_3
+
+class Class_b:
+    def __init__(self, data_1: Class_a, data_2: int) -> None:
+        self.data_1: Class_a = data_1
+        self.data_2: int = data_2
+```
+
+DTO 限制：
+
+- 最多三层；最外层为第 1 层，第 3 层只能包含基础标量或 `datetime`。
+- 不支持循环引用。
+- 不支持 DTO 数组，例如 `list[Class_a]`。
+- 违反规则会分别报 `RPC-SCAN-DTO-DEPTH`、`RPC-SCAN-DTO-CYCLE`、`RPC-SCAN-DTO-ARRAY`。
+
+## 5. 有状态类规则
+
+不满足 DTO 条件的类继续作为有状态远程代理。
+
+规则：
+
+- 只支持普通类，不使用继承、元类、类装饰器或方法装饰器。
+- 类体中只允许类文档字符串、`__init__` 和实例方法。
+- 实例方法第一个参数必须是 `self`。
+- 实例方法的文档字符串必须说明读/写状态，可使用 `Read`/`Write` 或“读”/“写”。
+- 构造参数只支持 `int`、`float`、`str`、`bool`、`datetime`，默认值为标量字面值。
 - 不支持 `__del__`、`close` 或其他双下划线方法。
-- 未标注的 Python `self` 成员变量不会成为 C# 属性。可以用 getter/setter 实例方法暴露状态，也可以按下方规则显式导出实例字段。
-- 若要让实例字段直接成为 C# 属性，必须在 `__init__` 中给字段显式注解。所有带类型注解的实例字段都会生成可读写 C# 属性；未标注字段不会导出：
+- 未标注的 `self` 成员变量不会成为 C# 属性。
 
-```python
-class Counter:
-    def __init__(self) -> None:
-        self.value: int = 0
-        self.limit: int = 10
-```
-
-此例会生成可读写的 `Value` 和 `Limit` C# 属性。
-
-```python
-class Counter:
-    """Tracks a counter for one RPC instance."""
-
-    def __init__(self, initial: int = 0) -> None:
-        self.value = initial
-
-    def increment(self, amount: int = 1) -> int:
-        """Write state by incrementing the counter."""
-        self.value += amount
-        return self.value
-
-    def get_value(self) -> int:
-        """Read state by returning the counter."""
-        return self.value
-```
+有状态代理通过 `instance_id` 维护 Python 端对象生命周期，不能作为 DTO 参数按值传递。
 
 ## 6. 代码行为限制
 
 - 不使用 `global`、`nonlocal`、`await` 或嵌套异步函数。
 - 不导入或使用 `asyncio`、`threading`、`concurrent`、`socket`。
-- 不在业务接口实现中创建线程、套接字、显式文件句柄或网络请求；例如避免 `open()`、`socket()`、`urlopen()`。
-- 不要向标准输出写日志；标准输出是 RPC 协议通道。需要诊断时使用标准错误。
-- RPC 后端按顺序处理请求；耗时函数会阻塞同一进程后续请求。
+- 不在业务接口实现中创建线程、套接字、显式文件句柄或网络请求。
+- 不要把业务逻辑写成模块级可执行语句。
+- 本地依赖必须使用静态导入，并随后端一起部署。
 
-上述扫描检查只是语法约束，不是安全沙箱。不要用它执行不可信代码；隔离和资源限制必须由操作系统或容器提供。
+静态扫描不是安全沙箱。不要用它执行不可信代码；隔离和资源限制必须由操作系统或容器提供。
 
-## 7. 推荐生成模板
-
-AI 应优先按以下结构输出入口文件：
+## 7. 推荐结构
 
 ```python
 """Short description of this business module."""
+
+from datetime import datetime
 
 from helpers.validation import validate_value
 
@@ -138,12 +149,18 @@ def process_values(values: list[int]) -> list[int]:
     return [value * 2 for value in values]
 
 
+class Point:
+    def __init__(self, x: int, at: datetime) -> None:
+        self.x: int = x
+        self.at: datetime = at
+
+
 class ValueProcessor:
     """Processes values with per-instance state."""
 
     def __init__(self, name: str = "default") -> None:
-        self.name = name
-        self.calls = 0
+        self.name: str = name
+        self.calls: int = 0
 
     def process(self, values: list[int]) -> list[int]:
         """Write state by recording a call, then process the values."""
@@ -155,22 +172,23 @@ class ValueProcessor:
         return self.calls
 ```
 
-生成前自检：
+## 8. 生成前自检
 
 1. 入口模块是否只有允许的顶层结构？
-2. 暴露的所有参数和返回值是否有支持的注解？
-3. 是否误用了装饰器、异步、继承、类变量、文件/网络/线程资源？
-4. 每个实例方法文档字符串是否标记读/写状态？
-5. 本地依赖是否使用静态导入并与入口模块一起部署？
-6. 是否只修改业务源码，而不是手工编辑生成文件？
+2. 所有暴露的参数和返回值是否使用受支持注解？
+3. 是否误用了 `dict`、`dict[...]` 或包含 `dict` 的 `list`？
+4. 数组是否不超过二维？
+5. DTO 是否有显式字段注解，且 `__init__` 参数与字段一致？
+6. DTO 是否不超过三层、无循环、无 DTO 数组？
+7. 每个实例方法文档字符串是否标记读/写状态？
+8. 本地依赖是否为静态导入并随后端部署？
+9. 是否只修改业务源码，而不是手工编辑生成文件？
 
-## 8. 构建和验收
-
-构建前应先运行 Python 测试，再生成并编译目标模块：
+## 9. 构建和验收
 
 ```powershell
 uv run --locked python -m pytest -q
 uv run python -m python_csharp_rpc_bridge.build_tools.build --source-file modules\my_module.py --output-root modules\my_module
 ```
 
-使用 `modules\build.bat` 时，`refresh` 会把 `generated\python` 下的全部 `.py` 文件（包括子目录）复制到 `out\net48`，`compile` 还会重新构建模块 DLL，`pack` 再用 Nuitka + Zig 打包 Python 后端及依赖。若手动构建，需自行把生成文件复制到后端目录并编译 DLL。每次修改业务源码后都要重新生成，并部署同一次构建产出的 DLL 和后端，避免 DLL 与后端接口不一致。
+使用 `modules\build.bat` 时，`refresh` 刷新 `generated` 与后端 Python 文件，`compile` 还会重新构建模块 DLL，`pack` 再用 Nuitka + Zig 打包 Python 后端及依赖。修改业务源码后必须重新生成，并部署同一次构建产出的 DLL 和后端。

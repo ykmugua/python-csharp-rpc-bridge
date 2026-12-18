@@ -10,8 +10,10 @@ from typing import Any
 
 from .errors import ScanError
 
-ALLOWED = {"int", "float", "str", "bool", "list", "dict", "None"}
-BASE_TYPES = {"int", "float", "str", "bool"}
+ALLOWED = {"int", "float", "str", "bool", "datetime", "list", "None"}
+BASE_TYPES = {"int", "float", "str", "bool", "datetime"}
+MAX_DTO_DEPTH = 3
+MAX_ARRAY_RANK = 2
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 CSHARP_KEYWORDS = {
     "abstract", "as", "base", "bool", "break", "byte", "case", "catch",
@@ -45,49 +47,77 @@ def _check_name(name: str, where: str) -> None:
         raise ScanError(f"{where}: Python keyword {name!r} is not allowed")
 
 
-def _check_ann(ann: str | None, where: str) -> str:
+def _list_rank(node: ast.expr | None) -> int | None:
+    if not (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "list"
+    ):
+        return None
+    inner = node.slice
+    if isinstance(inner, ast.Name) and inner.id in BASE_TYPES:
+        return 1
+    rank = _list_rank(inner)
+    if rank is None:
+        return None
+    return rank + 1
+
+
+def _annotation_rank(annotation: str) -> int:
+    rank = 0
+    while annotation.startswith("list[") and annotation.endswith("]"):
+        rank += 1
+        annotation = annotation[5:-1]
+    return rank
+
+
+def _annotation_leaf_type(annotation: str) -> str:
+    while annotation.startswith("list[") and annotation.endswith("]"):
+        annotation = annotation[5:-1]
+    return annotation
+
+
+def _check_ann(ann: str | None, where: str, dto_names: set[str] | None = None) -> str:
     if ann is None:
         raise ScanError(f"{where}: missing type annotation")
     if ann in ALLOWED:
         return ann
-
     try:
         node = ast.parse(ann, mode="eval").body
     except SyntaxError:
         node = None
-    if _is_supported_generic(node):
+    if ann == "dict" or (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "dict"
+    ):
+        raise ScanError(
+            f"[RPC-SCAN-TYPE-DICT] {where}: {ann!r} is not supported; "
+            "parameterized dict annotations are removed; use a DTO or str."
+        )
+    if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "list":
+        inner = node.slice
+        if isinstance(inner, ast.Subscript) and isinstance(inner.value, ast.Name) and inner.value.id == "dict":
+            raise ScanError(
+                f"[RPC-SCAN-TYPE-DICT] {where}: {ann!r} is not supported; "
+                "parameterized dict annotations are removed; use a DTO or str."
+            )
+    rank = _list_rank(node)
+    if rank in (1, 2):
         return ann
-
-    allowed = f"{sorted(ALLOWED)} and list[<supported type>] / dict[str, <supported type>]"
-    raise ScanError(f"{where}: unsupported annotation {ann!r}; allowed: {allowed}")
-
-
-def _is_supported_generic(node: ast.expr | None) -> bool:
-    if isinstance(node, ast.Name):
-        return node.id in BASE_TYPES | {"dict", "list"}
-    if not isinstance(node, ast.Subscript) or not isinstance(node.value, ast.Name):
-        return False
-    if node.value.id == "list":
-        if isinstance(node.slice, ast.Subscript) and (
-            isinstance(node.slice.value, ast.Name) and node.slice.value.id == "list"
-        ):
-            return False
-        return _is_supported_generic(node.slice)
-    if node.value.id == "dict" and isinstance(node.slice, ast.Tuple) and len(node.slice.elts) == 2:
-        key, value = node.slice.elts
-        return isinstance(key, ast.Name) and key.id == "str" and _is_supported_generic(value)
-    return False
+    if rank is not None and rank > MAX_ARRAY_RANK:
+        raise ScanError(
+            f"[RPC-SCAN-ARRAY-RANK] {where}: unsupported array rank {rank}; "
+            f"only rank 1 and rank 2 are supported"
+        )
+    if dto_names and isinstance(node, ast.Name) and node.id in dto_names:
+        return ann
+    allowed = f"{sorted(ALLOWED)}, list[<scalar>], list[list[<scalar>]], or a DTO class name"
+    raise ScanError(f"[RPC-SCAN-TYPE] {where}: unsupported annotation {ann!r}; allowed: {allowed}")
 
 
-def _field_annotation(node: ast.expr) -> str:
-    annotation = _check_ann(ast.unparse(node), "instance field")
-    if annotation == "None":
-        raise ScanError("instance fields cannot use the None annotation")
-    return annotation
-
-
-def _collect_instance_fields(init: ast.FunctionDef, class_name: str) -> list[dict[str, Any]]:
-    fields = []
+def _collect_raw_fields(init: ast.FunctionDef, class_name: str) -> list[dict[str, Any]]:
+    fields: list[dict[str, Any]] = []
     seen: set[str] = set()
     property_names: set[str] = set()
     for node in ast.walk(init):
@@ -103,7 +133,9 @@ def _collect_instance_fields(init: ast.FunctionDef, class_name: str) -> list[dic
         if node.value is None:
             raise ScanError(f"{class_name}.{target.attr}: instance fields must be initialized")
         _check_name(target.attr, f"{class_name} instance field")
-        annotation = _field_annotation(node.annotation)
+        annotation = _ann_to_str(node.annotation)
+        if annotation is None:
+            raise ScanError(f"{class_name}.{target.attr}: missing field annotation")
         property_name = target.attr[0].upper() + target.attr[1:]
         if target.attr in seen or property_name in property_names:
             raise ScanError(f"{class_name}: duplicate or colliding generated field {target.attr!r}")
@@ -111,11 +143,7 @@ def _collect_instance_fields(init: ast.FunctionDef, class_name: str) -> list[dic
             raise ScanError(f"{class_name}.{target.attr}: collides with a generated C# member")
         seen.add(target.attr)
         property_names.add(property_name)
-        fields.append({
-            "name": target.attr,
-            "annotation": annotation,
-            "writable": True,
-        })
+        fields.append({"name": target.attr, "annotation": annotation})
     return fields
 
 
@@ -134,6 +162,7 @@ def _check_func(
     cls: str | None,
     *,
     is_init: bool = False,
+    dto_names: set[str] | None = None,
 ) -> dict[str, Any]:
     where = f"{cls + '.' if cls else ''}{fn.name}"
     _check_name(fn.name, where)
@@ -186,7 +215,7 @@ def _check_func(
     params = []
     for arg, default in zip(all_args, defaults, strict=True):
         _check_name(arg.arg, f"{where}.{arg.arg}")
-        ann = _check_ann(_ann_to_str(arg.annotation), f"{where}.{arg.arg}")
+        ann = _check_ann(_ann_to_str(arg.annotation), f"{where}.{arg.arg}", dto_names)
         has_default = default is not None
         params.append({
             "name": arg.arg,
@@ -199,15 +228,10 @@ def _check_func(
     if ret is None:
         raise ScanError(f"{where}: missing return annotation")
     if ret != "None":
-        _check_ann(ret, f"{where} return value")
+        _check_ann(ret, f"{where} return value", dto_names)
     if is_init and ret != "None":
         raise ScanError(f"{where}: __init__ must return None")
-    return {
-        "name": fn.name,
-        "params": params,
-        "return_annotation": ret,
-        "doc": doc,
-    }
+    return {"name": fn.name, "params": params, "return_annotation": ret, "doc": doc}
 
 
 def _validate_function_names(functions: list[dict[str, Any]], where: str) -> None:
@@ -219,16 +243,42 @@ def _validate_function_names(functions: list[dict[str, Any]], where: str) -> Non
         seen.add(generated)
 
 
+def _validate_dto_usage(annotation: str, where: str, dto_names: set[str], class_map: dict[str, dict[str, Any]]) -> None:
+    leaf = _annotation_leaf_type(annotation)
+    if leaf not in dto_names:
+        return
+    if _annotation_rank(annotation) > 0:
+        raise ScanError(f"[RPC-SCAN-DTO-ARRAY] {where}: DTO arrays are not supported")
+    stack: list[tuple[str, int, tuple[str, ...]]] = [(leaf, 1, (leaf,))]
+    while stack:
+        name, depth, path = stack.pop()
+        if depth > MAX_DTO_DEPTH:
+            raise ScanError(
+                f"[RPC-SCAN-DTO-DEPTH] {where}: DTO nesting depth exceeds {MAX_DTO_DEPTH}; path={' -> '.join(path)}"
+            )
+        cls = class_map.get(name)
+        if cls is None:
+            continue
+        for field in cls["fields"]:
+            field_leaf = _annotation_leaf_type(field["annotation"])
+            if field_leaf in BASE_TYPES:
+                continue
+            if field_leaf in path:
+                raise ScanError(
+                    f"[RPC-SCAN-DTO-CYCLE] {where}: recursive DTO graph is not supported; path={' -> '.join(path + (field_leaf,))}"
+                )
+            stack.append((field_leaf, depth + 1, path + (field_leaf,)))
+
+
 def scan_module(business_py: Path) -> dict[str, Any]:
-    """Parse and validate a module without importing or executing its business code."""
     src = business_py.read_text(encoding="utf-8")
     try:
         tree = ast.parse(src, filename=str(business_py))
     except SyntaxError as exc:
         raise ScanError(f"{business_py}:{exc.lineno}: {exc.msg}") from exc
 
-    functions: list[dict[str, Any]] = []
-    classes: list[dict[str, Any]] = []
+    function_nodes: list[ast.FunctionDef] = []
+    raw_classes: list[dict[str, Any]] = []
     for node in tree.body:
         if isinstance(node, ast.Import):
             if any(alias.name.split(".", 1)[0] in {"asyncio", "threading", "concurrent", "socket"} for alias in node.names):
@@ -243,7 +293,7 @@ def scan_module(business_py: Path) -> dict[str, Any]:
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             continue
         if isinstance(node, ast.FunctionDef):
-            functions.append(_check_func(node, None))
+            function_nodes.append(node)
             continue
         if isinstance(node, ast.AsyncFunctionDef):
             raise ScanError(f"line {node.lineno}: async functions are not supported")
@@ -251,58 +301,93 @@ def scan_module(business_py: Path) -> dict[str, Any]:
             _check_name(node.name, f"line {node.lineno} class")
             if node.bases or node.keywords or node.decorator_list:
                 raise ScanError(f"{node.name}: inheritance, metaclasses, and decorators are not supported")
-            init_params = []
-            methods = []
-            fields = []
+            init_node = None
+            methods: list[ast.FunctionDef] = []
+            fields: list[dict[str, Any]] = []
             init_seen = False
             for item in node.body:
                 if isinstance(item, ast.Expr) and isinstance(item.value, ast.Constant) and isinstance(item.value.value, str):
                     continue
                 if not isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     raise ScanError(
-                        f"{node.name}: class body may contain only a docstring and instance methods "
-                        f"(line {item.lineno})"
+                        f"{node.name}: class body may contain only a docstring and instance methods (line {item.lineno})"
                     )
                 if item.name == "__init__":
                     if init_seen:
                         raise ScanError(f"{node.name}: duplicate __init__")
                     init_seen = True
-                    init_params = _check_func(item, node.name, is_init=True)["params"]
-                    fields = _collect_instance_fields(item, node.name)
-                    init_names: set[str] = set()
-                    for param in init_params:
-                        if param["annotation"] not in BASE_TYPES:
-                            raise ScanError(
-                                f"{node.name}.__init__.{param['name']}: "
-                                "constructor parameters must be int/float/str/bool"
-                            )
-                        property_name = param["name"][0].upper() + param["name"][1:]
-                        if property_name in init_names:
-                            raise ScanError(
-                                f"{node.name}.__init__: generated C# option property collision: "
-                                f"{property_name}"
-                            )
-                        init_names.add(property_name)
+                    init_node = item
+                    fields = _collect_raw_fields(item, node.name)
                 elif item.name in {"__del__", "close"}:
                     raise ScanError(f"{node.name}.{item.name}: resource finalizers/close methods are forbidden")
                 elif item.name.startswith("__") and item.name.endswith("__"):
                     raise ScanError(f"{node.name}.{item.name}: dunder methods are not supported")
                 else:
-                    methods.append(_check_func(item, node.name))
-
-            _validate_function_names(methods, node.name)
-            classes.append({
+                    methods.append(item)
+            init_param_names = [arg.arg for arg in init_node.args.args[1:]] if init_node else []
+            is_dto = (
+                init_node is not None
+                and not methods
+                and bool(fields)
+                and init_param_names == [field["name"] for field in fields]
+            )
+            raw_classes.append({
                 "name": node.name,
-                "init_params": init_params,
+                "init_node": init_node,
                 "methods": methods,
                 "fields": fields,
+                "is_dto": is_dto,
             })
             continue
         raise ScanError(
             f"line {getattr(node, 'lineno', '?')}: module-level variables and executable statements are forbidden"
         )
 
+    dto_names = {c["name"] for c in raw_classes if c["is_dto"]}
+    classes: list[dict[str, Any]] = []
+    class_map: dict[str, dict[str, Any]] = {}
+    for raw in raw_classes:
+        cls_name = raw["name"]
+        init_params = (
+            _check_func(raw["init_node"], cls_name, is_init=True, dto_names=dto_names)["params"]
+            if raw["init_node"] else []
+        )
+        fields = [
+            {
+                "name": field["name"],
+                "annotation": _check_ann(field["annotation"], f"{cls_name}.{field['name']}", dto_names),
+                "writable": True,
+            }
+            for field in raw["fields"]
+        ]
+        methods = [_check_func(method, cls_name, dto_names=dto_names) for method in raw["methods"]]
+        if cls_name not in dto_names:
+            for param in init_params:
+                if param["annotation"] not in BASE_TYPES:
+                    raise ScanError(
+                        f"[RPC-SCAN-PROXY-INIT] {cls_name}.__init__.{param['name']}: "
+                        "stateful proxy constructor parameters must be int/float/str/bool/datetime"
+                    )
+        cls = {"name": cls_name, "init_params": init_params, "methods": methods, "fields": fields}
+        classes.append(cls)
+        class_map[cls_name] = cls
+
+    for cls in classes:
+        if cls["name"] in dto_names:
+            for field in cls["fields"]:
+                _validate_dto_usage(field["annotation"], f"{cls['name']}.{field['name']}", dto_names, class_map)
+
+    functions = []
+    for node in function_nodes:
+        checked = _check_func(node, None, dto_names=dto_names)
+        for param in checked["params"]:
+            _validate_dto_usage(param["annotation"], f"{checked['name']}.{param['name']}", dto_names, class_map)
+        _validate_dto_usage(checked["return_annotation"], f"{checked['name']} return value", dto_names, class_map)
+        functions.append(checked)
+
     _validate_function_names(functions, "module")
+    for cls in classes:
+        _validate_function_names(cls["methods"], cls["name"])
     reserved = {"__ping", "__instance"}
     for fn in functions:
         if fn["name"] in reserved:
@@ -318,5 +403,7 @@ def scan_module(business_py: Path) -> dict[str, Any]:
     return {
         "functions": functions,
         "classes": classes,
+        "dtos": [cls for cls in classes if cls["name"] in dto_names],
         "source_hash": hashlib.sha256(src.encode("utf-8")).hexdigest(),
     }
+

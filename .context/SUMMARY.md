@@ -1,6 +1,1 @@
-# 项目上下文索引
-
-> 最后同步: 2026-11-19 05:52:29 | 设备: TEST | Agent: unknown
-
-## 详细主题
-- [task_progress.md](./task_progress.md) — 31 lines
+Completed grilling design for DTO/datetime/2D arrays, implemented strong-typed DTO support, datetime System.DateTime mapping, configurable absolute build output root and pre-build source backups, cleaned docs, and verified with 41 passing tests plus successful .NET build.

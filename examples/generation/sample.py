@@ -51,5 +51,5 @@ def send_test_end(
         return False
 
 
-def random_num() -> int:
-    return random.uniform(-5.0, 5.0)
+def random_num() -> float:
+    return random.uniform(-5.0, -3.0)

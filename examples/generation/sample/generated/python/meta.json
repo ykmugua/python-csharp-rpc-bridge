@@ -1,7 +1,7 @@
 {
   "module": "sample",
   "exe_name": "sample_rpc.exe",
-  "source_hash": "70350f9e4af7a3883a2458fca1b28a7f6d0a5b54a032815c723a2cc38731b8d9",
+  "source_hash": "6abbd5526ae8a29b3167e4e8b7fc7cf712c6e1171d88440e33432e4f0ddb2b84",
   "built_at": "1970-01-01T00:00:00+00:00",
   "functions": [
     {
@@ -94,7 +94,7 @@
     {
       "qualname": "random_num",
       "params": [],
-      "return_annotation": "int",
+      "return_annotation": "float",
       "doc": ""
     }
   ],

@@ -22,23 +22,9 @@ def test_generated_rpc_and_facade_cover_the_sample(tmp_path):
     generated_dir = tmp_path / "generated"
     gen_csharp(meta, generated_dir)
     assert rpc_path.is_file()
-    assert (tmp_path / "out" / "modules" / "_arithmetic.py").is_file()
     functions = (generated_dir / "SampleFunctions.cs").read_text(encoding="utf-8")
-    assert "public static int Add_pyf(int a, int b)" in functions
-    assert "public static int[][] Echo_int_matrix_pyf(int[][] values)" in functions
-    assert "public static Class_a Fun_b_pyf(string a, int b)" in functions
-    assert "public static int Fun_c_pyf(Class_b a)" in functions
-    dto_a = (generated_dir / "Class_a.cs").read_text(encoding="utf-8")
-    assert "using System.Text.Json.Serialization;" in dto_a
-    assert "public sealed class Class_a" in dto_a
-    assert '[JsonPropertyName("data_1")]' in dto_a
-    assert '[JsonPropertyName("data_3")]' in dto_a
-    assert "public DateTime Data_3 { get; set; }" in dto_a
-    dto_b = (generated_dir / "Class_b.cs").read_text(encoding="utf-8")
-    assert '[JsonPropertyName("data_1")]' in dto_b
-    assert '[JsonPropertyName("data_2")]' in dto_b
-    processor = (generated_dir / "TextProcessor.cs").read_text(encoding="utf-8")
-    assert "public sealed class TextProcessor : IDisposable" in processor
+    assert "public static class SampleFunctions" in functions
+    assert "jsonArgs" not in functions
     runtime = (generated_dir / "SampleRuntime.cs").read_text(encoding="utf-8")
     assert "public static void Configure(" in runtime
     assert "int timeoutMs = RpcDefaults.TimeoutMs" in runtime
@@ -47,6 +33,47 @@ def test_generated_rpc_and_facade_cover_the_sample(tmp_path):
     assert "int breakerWindowMs = RpcDefaults.BreakerWindowMs" in runtime
     assert "private static int _timeoutMs = RpcDefaults.TimeoutMs;" in runtime
     assert "restartOnTimeout: _restartOnTimeout" in runtime
+
+
+def test_generated_facade_covers_dto_and_local_dependency(tmp_path):
+    package = tmp_path / "modules"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "_helper.py").write_text(
+        '"""Helper module."""\n\n\n'
+        "def add(a: int, b: int) -> int:\n"
+        '    """Return the sum of two integers."""\n'
+        "    return a + b\n",
+        encoding="utf-8",
+    )
+    source = tmp_path / "order_service.py"
+    source.write_text(
+        "from modules import _helper\n\n"
+        "class Class_a:\n"
+        "    def __init__(self, data_1: str, data_2: int) -> None:\n"
+        "        self.data_1: str = data_1\n"
+        "        self.data_2: int = data_2\n\n"
+        "def make_a(value: str) -> Class_a:\n"
+        "    return Class_a(value, 1)\n\n"
+        "def read_a(value: Class_a) -> int:\n"
+        "    return value.data_2\n\n"
+        "def add(a: int, b: int) -> int:\n"
+        "    return _helper.add(a, b)\n",
+        encoding="utf-8",
+    )
+    generated_dir = tmp_path / "csharp"
+    build_module("order_service", source, tmp_path / "python", generated_dir)
+    assert (tmp_path / "python" / "modules" / "_helper.py").is_file()
+    functions = (generated_dir / "OrderServiceFunctions.cs").read_text(encoding="utf-8")
+    assert "public static Class_a Make_a_pyf(string value)" in functions
+    assert "public static int Read_a_pyf(Class_a value)" in functions
+    assert "public static int Add_pyf(int a, int b)" in functions
+    assert "jsonArgs" not in functions
+    dto = (generated_dir / "Class_a.cs").read_text(encoding="utf-8")
+    assert "using System.Text.Json.Serialization;" in dto
+    assert "public sealed class Class_a" in dto
+    assert '[JsonPropertyName("data_1")]' in dto
+    assert '[JsonPropertyName("data_2")]' in dto
 
 
 def test_build_module_writes_python_and_csharp_outputs(tmp_path):

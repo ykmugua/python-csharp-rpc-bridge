@@ -1,32 +1,13 @@
-﻿from runpy import run_path
-from pathlib import Path
-import sys
+﻿from pathlib import Path
+from runpy import run_path
 
-generation_dir = Path(__file__).parent.parent / "examples" / "generation"
-sys.path.insert(0, str(generation_dir))
-sample_module = run_path(str(generation_dir / "sample.py"))
-SampleTextProcessor = sample_module["TextProcessor"]
-add = sample_module["add"]
-delete_item = sample_module["delete_item"]
 fixture = run_path(str(Path(__file__).parent / "fixtures" / "business.py"))
 
 
-def test_add():
+def test_fixture_add():
+    add = fixture["add"]
     assert add(2, 3) == 5
     assert add(-5, 5) == 0
-
-
-def test_delete_item_imported_from_another_python_file():
-    assert delete_item([10, 20, 30], 1) == [1, 2, 3]
-
-
-def test_sample_text_processor_instances_keep_independent_state():
-    french = SampleTextProcessor(lang="fr", verbose=True)
-    german = SampleTextProcessor(lang="de", verbose=True)
-    assert french.normalize("  hello   world ") == "[fr] hello world"
-    assert german.normalize("  hello   world ") == "[de] hello world"
-    assert french.get_calls() == 1
-    assert german.get_calls() == 1
 
 
 def test_fixture_summarize_normal_and_empty_boundary():

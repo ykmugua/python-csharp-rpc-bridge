@@ -39,6 +39,14 @@ def test_generated_rpc_and_facade_cover_the_sample(tmp_path):
     assert '[JsonPropertyName("data_2")]' in dto_b
     processor = (generated_dir / "TextProcessor.cs").read_text(encoding="utf-8")
     assert "public sealed class TextProcessor : IDisposable" in processor
+    runtime = (generated_dir / "SampleRuntime.cs").read_text(encoding="utf-8")
+    assert "public static void Configure(" in runtime
+    assert "int timeoutMs = RpcDefaults.TimeoutMs" in runtime
+    assert "bool restartOnTimeout = RpcDefaults.RestartOnTimeout" in runtime
+    assert "int breakerThreshold = RpcDefaults.BreakerThreshold" in runtime
+    assert "int breakerWindowMs = RpcDefaults.BreakerWindowMs" in runtime
+    assert "private static int _timeoutMs = RpcDefaults.TimeoutMs;" in runtime
+    assert "restartOnTimeout: _restartOnTimeout" in runtime
 
 
 def test_build_module_writes_python_and_csharp_outputs(tmp_path):

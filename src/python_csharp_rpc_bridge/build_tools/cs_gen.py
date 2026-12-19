@@ -55,17 +55,6 @@ def _annotation_leaf_type(annotation: str) -> str:
     return annotation
 
 
-def _all_base(params: list[dict], dto_names: set[str] | None = None) -> bool:
-    dto_names = dto_names or set()
-    for param in params:
-        ann = param["annotation"]
-        if ann in BASE_TYPES or ann.startswith("list["):
-            continue
-        if ann in dto_names:
-            continue
-        return False
-    return True
-
 
 def _cs_type(annotation: str, dto_names: set[str] | None = None) -> str:
     if annotation.startswith("list[") and annotation.endswith("]"):
@@ -146,35 +135,20 @@ def _gen_methods(
         invoke_args = _rpc_string(rpc_name)
         if class_name is not None:
             invoke_args += f", {target_id}"
-        single_str_param = len(method["params"]) == 1 and method["params"][0]["annotation"] == "str"
-        json_cs_name = f"{cs_name}_json" if single_str_param else cs_name
+        signature = _strong_sig(method["params"], dto_names)
+        args = _json_args_expr(method["params"], dto_names)
         if ret_type == "void":
             chunks.append(
                 f"{_xml_summary(method['doc'])}\n"
-                f"        public {static_modifier}void {json_cs_name}(string jsonArgs) =>\n"
-                f"            {invocation}({invoke_args}, jsonArgs);"
+                f"        public {static_modifier}void {cs_name}({signature}) =>\n"
+                f"            {invocation}({invoke_args}, {args});"
             )
         else:
             chunks.append(
                 f"{_xml_summary(method['doc'])}\n"
-                f"        public {static_modifier}{ret_type} {json_cs_name}(string jsonArgs) =>\n"
-                f"            {typed_invocation}<{ret_type}>({invoke_args}, jsonArgs);"
+                f"        public {static_modifier}{ret_type} {cs_name}({signature}) =>\n"
+                f"            {typed_invocation}<{ret_type}>({invoke_args}, {args});"
             )
-        if _all_base(method["params"], dto_names):
-            signature = _strong_sig(method["params"], dto_names)
-            args = _json_args_expr(method["params"], dto_names)
-            if ret_type == "void":
-                chunks.append(
-                    f"{_xml_summary(method['doc'])}\n"
-                    f"        public {static_modifier}void {cs_name}({signature}) =>\n"
-                    f"            {invocation}({invoke_args}, {args});"
-                )
-            else:
-                chunks.append(
-                    f"{_xml_summary(method['doc'])}\n"
-                    f"        public {static_modifier}{ret_type} {cs_name}({signature}) =>\n"
-                    f"            {typed_invocation}<{ret_type}>({invoke_args}, {args});"
-                )
     return "\n\n".join(chunks)
 
 
@@ -192,9 +166,48 @@ namespace ModulePlatform
         private static StdioRpcClient? _client;
         private static bool _started;
         private static readonly object SyncRoot = new();
+        private static int _timeoutMs = RpcDefaults.TimeoutMs;
+        private static bool _restartOnTimeout = RpcDefaults.RestartOnTimeout;
+        private static int _breakerThreshold = RpcDefaults.BreakerThreshold;
+        private static int _breakerWindowMs = RpcDefaults.BreakerWindowMs;
 
         internal static StdioRpcClient Client =>
-            _client ?? throw new InvalidOperationException("Runtime has not been started.");
+            _started && _client is not null
+                ? _client
+                : throw new InvalidOperationException("Runtime has not been started.");
+
+        /// <summary>Configures the runtime before Start, or after Stop. Defaults: 30 second timeout, no restart on timeout, breaker 3 crashes per 60 seconds.</summary>
+        /// <param name="timeoutMs">The default RPC timeout, in milliseconds.</param>
+        /// <param name="restartOnTimeout">Whether to restart the backend after a timeout stops it.</param>
+        /// <param name="breakerThreshold">The crash count that opens the restart breaker; 0 disables it.</param>
+        /// <param name="breakerWindowMs">The circuit breaker window, in milliseconds.</param>
+        public static void Configure(
+            int timeoutMs = RpcDefaults.TimeoutMs,
+            bool restartOnTimeout = RpcDefaults.RestartOnTimeout,
+            int breakerThreshold = RpcDefaults.BreakerThreshold,
+            int breakerWindowMs = RpcDefaults.BreakerWindowMs)
+        {{
+            lock (SyncRoot)
+            {{
+                if (_started)
+                    throw new InvalidOperationException("Configure must be called before Start or after Stop.");
+                if (timeoutMs <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+                if (breakerThreshold < 0)
+                    throw new ArgumentOutOfRangeException(nameof(breakerThreshold));
+                if (breakerWindowMs <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(breakerWindowMs));
+                _timeoutMs = timeoutMs;
+                _restartOnTimeout = restartOnTimeout;
+                _breakerThreshold = breakerThreshold;
+                _breakerWindowMs = breakerWindowMs;
+                if (_client is not null)
+                {{
+                    _client.Dispose();
+                    _client = null;
+                }}
+            }}
+        }}
 
         internal static string CreateInstance(string className, JsonObject initParams)
         {{
@@ -228,8 +241,20 @@ namespace ModulePlatform
 
         private static void StartCore()
         {{
-            var client = BackendLocator.CreateClient({exe_name}, {server_script_name});
-            _client = client;
+            var created = false;
+            var client = _client;
+            if (client is null)
+            {{
+                client = BackendLocator.CreateClient(
+                    {exe_name},
+                    {server_script_name},
+                    defaultTimeoutMs: _timeoutMs,
+                    breakerThreshold: _breakerThreshold,
+                    breakerWindow: TimeSpan.FromMilliseconds(_breakerWindowMs),
+                    restartOnTimeout: _restartOnTimeout);
+                _client = client;
+                created = true;
+            }}
             try
             {{
                 client.Start();
@@ -238,6 +263,8 @@ namespace ModulePlatform
             catch (Exception initializationError)
             {{
                 _started = false;
+                if (!created)
+                    throw;
                 _client = null;
                 try
                 {{
@@ -275,9 +302,7 @@ namespace ModulePlatform
         private static void StopCore()
         {{
             _started = false;
-            var client = _client;
-            _client = null;
-            client?.Dispose();
+            _client?.Stop();
         }}
     }}
 }}

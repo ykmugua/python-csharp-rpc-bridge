@@ -24,9 +24,19 @@ public static class BackendLocator
     /// <summary>Creates a client for a packaged backend, or starts Python with the generated RPC script.</summary>
     /// <param name="exeName">The optional standalone backend executable file name.</param>
     /// <param name="serverScriptName">The generated Python RPC server script file name.</param>
+    /// <param name="defaultTimeoutMs">The default timeout for RPC calls, in milliseconds.</param>
+    /// <param name="breakerThreshold">The number of crashes that opens the restart circuit; 0 disables the breaker.</param>
+    /// <param name="breakerWindow">The time window used to count backend crashes.</param>
+    /// <param name="restartOnTimeout">Whether to restart the backend after a timeout stops it.</param>
     /// <returns>A client configured to launch the available backend.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static StdioRpcClient CreateClient(string exeName, string serverScriptName)
+    public static StdioRpcClient CreateClient(
+        string exeName,
+        string serverScriptName,
+        int defaultTimeoutMs = RpcDefaults.TimeoutMs,
+        int breakerThreshold = RpcDefaults.BreakerThreshold,
+        TimeSpan? breakerWindow = null,
+        bool restartOnTimeout = RpcDefaults.RestartOnTimeout)
     {
         if (string.IsNullOrWhiteSpace(exeName))
             throw new ArgumentException("A backend executable name is required.", nameof(exeName));
@@ -37,7 +47,12 @@ public static class BackendLocator
         var directory = ResolveDirectory(callerAssembly, Assembly.GetEntryAssembly());
         var executablePath = Path.Combine(directory, exeName);
         if (File.Exists(executablePath))
-            return new StdioRpcClient(Path.GetFullPath(executablePath));
+            return new StdioRpcClient(
+                Path.GetFullPath(executablePath),
+                defaultTimeoutMs,
+                breakerThreshold,
+                breakerWindow,
+                restartOnTimeout: restartOnTimeout);
 
         var scriptPath = Path.Combine(directory, serverScriptName);
         if (!File.Exists(scriptPath))
@@ -48,7 +63,13 @@ public static class BackendLocator
                 scriptPath);
         }
 
-        return new StdioRpcClient(ResolvePython(), arguments: new[] { Path.GetFullPath(scriptPath) });
+        return new StdioRpcClient(
+            ResolvePython(),
+            defaultTimeoutMs,
+            breakerThreshold,
+            breakerWindow,
+            arguments: new[] { Path.GetFullPath(scriptPath) },
+            restartOnTimeout: restartOnTimeout);
     }
 
     // PYF_PYTHON overrides; otherwise prefer the project virtual environment, then PATH python.

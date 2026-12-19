@@ -12,9 +12,48 @@ namespace ModulePlatform
         private static StdioRpcClient? _client;
         private static bool _started;
         private static readonly object SyncRoot = new();
+        private static int _timeoutMs = RpcDefaults.TimeoutMs;
+        private static bool _restartOnTimeout = RpcDefaults.RestartOnTimeout;
+        private static int _breakerThreshold = RpcDefaults.BreakerThreshold;
+        private static int _breakerWindowMs = RpcDefaults.BreakerWindowMs;
 
         internal static StdioRpcClient Client =>
-            _client ?? throw new InvalidOperationException("Runtime has not been started.");
+            _started && _client is not null
+                ? _client
+                : throw new InvalidOperationException("Runtime has not been started.");
+
+        /// <summary>Configures the runtime before Start, or after Stop. Defaults: 30 second timeout, no restart on timeout, breaker 3 crashes per 60 seconds.</summary>
+        /// <param name="timeoutMs">The default RPC timeout, in milliseconds.</param>
+        /// <param name="restartOnTimeout">Whether to restart the backend after a timeout stops it.</param>
+        /// <param name="breakerThreshold">The crash count that opens the restart breaker; 0 disables it.</param>
+        /// <param name="breakerWindowMs">The circuit breaker window, in milliseconds.</param>
+        public static void Configure(
+            int timeoutMs = RpcDefaults.TimeoutMs,
+            bool restartOnTimeout = RpcDefaults.RestartOnTimeout,
+            int breakerThreshold = RpcDefaults.BreakerThreshold,
+            int breakerWindowMs = RpcDefaults.BreakerWindowMs)
+        {
+            lock (SyncRoot)
+            {
+                if (_started)
+                    throw new InvalidOperationException("Configure must be called before Start or after Stop.");
+                if (timeoutMs <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(timeoutMs));
+                if (breakerThreshold < 0)
+                    throw new ArgumentOutOfRangeException(nameof(breakerThreshold));
+                if (breakerWindowMs <= 0)
+                    throw new ArgumentOutOfRangeException(nameof(breakerWindowMs));
+                _timeoutMs = timeoutMs;
+                _restartOnTimeout = restartOnTimeout;
+                _breakerThreshold = breakerThreshold;
+                _breakerWindowMs = breakerWindowMs;
+                if (_client is not null)
+                {
+                    _client.Dispose();
+                    _client = null;
+                }
+            }
+        }
 
         internal static string CreateInstance(string className, JsonObject initParams)
         {
@@ -48,8 +87,20 @@ namespace ModulePlatform
 
         private static void StartCore()
         {
-            var client = BackendLocator.CreateClient("sample_rpc.exe", "sample_rpc_server.py");
-            _client = client;
+            var created = false;
+            var client = _client;
+            if (client is null)
+            {
+                client = BackendLocator.CreateClient(
+                    "sample_rpc.exe",
+                    "sample_rpc_server.py",
+                    defaultTimeoutMs: _timeoutMs,
+                    breakerThreshold: _breakerThreshold,
+                    breakerWindow: TimeSpan.FromMilliseconds(_breakerWindowMs),
+                    restartOnTimeout: _restartOnTimeout);
+                _client = client;
+                created = true;
+            }
             try
             {
                 client.Start();
@@ -58,6 +109,8 @@ namespace ModulePlatform
             catch (Exception initializationError)
             {
                 _started = false;
+                if (!created)
+                    throw;
                 _client = null;
                 try
                 {
@@ -95,9 +148,7 @@ namespace ModulePlatform
         private static void StopCore()
         {
             _started = false;
-            var client = _client;
-            _client = null;
-            client?.Dispose();
+            _client?.Stop();
         }
     }
 }

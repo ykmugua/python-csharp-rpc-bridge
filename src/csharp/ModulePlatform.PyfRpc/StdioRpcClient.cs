@@ -18,6 +18,7 @@ public sealed class StdioRpcClient : IDisposable
     private readonly int _defaultTimeoutMs;
     private readonly int _breakerThreshold;
     private readonly TimeSpan _breakerWindow;
+    private readonly bool _restartOnTimeout;
     private readonly object _lifecycleLock = new();
     private readonly object _writeLock = new();
     private readonly object _breakerLock = new();
@@ -35,28 +36,31 @@ public sealed class StdioRpcClient : IDisposable
     /// <summary>Creates a client for a backend executable and optional command-line arguments.</summary>
     /// <param name="exePath">The Python executable or standalone backend path.</param>
     /// <param name="defaultTimeoutMs">The default timeout for an RPC call, in milliseconds.</param>
-    /// <param name="breakerThreshold">The number of crashes that opens the restart circuit.</param>
+    /// <param name="breakerThreshold">The number of crashes that opens the restart circuit; 0 disables the breaker.</param>
     /// <param name="breakerWindow">The time window used to count backend crashes.</param>
     /// <param name="arguments">Optional arguments passed to the executable.</param>
+    /// <param name="restartOnTimeout">Whether to restart the backend after a timeout stops it.</param>
     public StdioRpcClient(
         string exePath,
-        int defaultTimeoutMs = 30_000,
-        int breakerThreshold = 3,
+        int defaultTimeoutMs = RpcDefaults.TimeoutMs,
+        int breakerThreshold = RpcDefaults.BreakerThreshold,
         TimeSpan? breakerWindow = null,
-        IEnumerable<string>? arguments = null)
+        IEnumerable<string>? arguments = null,
+        bool restartOnTimeout = RpcDefaults.RestartOnTimeout)
     {
         if (string.IsNullOrWhiteSpace(exePath))
             throw new ArgumentException("A backend executable path is required.", nameof(exePath));
         if (defaultTimeoutMs <= 0)
             throw new ArgumentOutOfRangeException(nameof(defaultTimeoutMs));
-        if (breakerThreshold <= 0)
+        if (breakerThreshold < 0)
             throw new ArgumentOutOfRangeException(nameof(breakerThreshold));
 
         _exePath = exePath;
         _arguments = arguments?.ToArray() ?? Array.Empty<string>();
         _defaultTimeoutMs = defaultTimeoutMs;
         _breakerThreshold = breakerThreshold;
-        _breakerWindow = breakerWindow ?? TimeSpan.FromSeconds(60);
+        _breakerWindow = breakerWindow ?? TimeSpan.FromMilliseconds(RpcDefaults.BreakerWindowMs);
+        _restartOnTimeout = restartOnTimeout;
         if (_breakerWindow <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(breakerWindow));
     }
@@ -148,6 +152,18 @@ public sealed class StdioRpcClient : IDisposable
         Start();
     }
 
+    private void TryAutoRestart()
+    {
+        try
+        {
+            Start();
+        }
+        catch
+        {
+            // Keep the original timeout as the caller's error; the backend stays stopped.
+        }
+    }
+
     /// <summary>Sends a request and returns its JSON result.</summary>
     /// <param name="method">The Python function or class-method name.</param>
     /// <param name="parameters">The JSON object containing named arguments.</param>
@@ -208,7 +224,8 @@ public sealed class StdioRpcClient : IDisposable
             if (completed != completion.Task && !completion.Task.IsCompleted)
             {
                 var timeoutFailure = new RpcException("Timeout", $"RPC method {method} exceeded {timeout} ms.", BackendDiagnostics());
-                FailBackend(timeoutFailure, id);
+                if (FailBackend(timeoutFailure, id) && _restartOnTimeout)
+                    TryAutoRestart();
             }
 
             var response = completion.Task.GetAwaiter().GetResult();
@@ -398,10 +415,13 @@ public sealed class StdioRpcClient : IDisposable
         }
     }
 
-    private void FailBackend(RpcException primaryFailure, long primaryId)
+    private bool FailBackend(RpcException primaryFailure, long primaryId)
     {
         lock (_lifecycleLock)
         {
+            if (!_pending.TryRemove(primaryId, out var primaryCompletion))
+                return false;
+
             Process? process;
             var wasRunning = false;
             lock (_writeLock)
@@ -434,22 +454,28 @@ public sealed class StdioRpcClient : IDisposable
                 }
             }
 
+            if (cleanupFailure is not null)
+                primaryFailure = new RpcException(
+                    primaryFailure.ErrorType,
+                    primaryFailure.Message,
+                    primaryFailure.Trace,
+                    new AggregateException(primaryFailure, cleanupFailure));
+            primaryCompletion.TrySetException(primaryFailure);
+
+            var pendingFailure = new RpcException("BackendCrashed", "Another RPC request caused the backend to stop.", BackendDiagnostics());
+            if (cleanupFailure is not null)
+                pendingFailure = new RpcException(
+                    pendingFailure.ErrorType,
+                    pendingFailure.Message,
+                    pendingFailure.Trace,
+                    new AggregateException(pendingFailure, cleanupFailure));
+
             foreach (var entry in _pending.ToArray())
             {
                 if (_pending.TryRemove(entry.Key, out var completion))
-                {
-                    var failure = entry.Key == primaryId
-                        ? primaryFailure
-                        : new RpcException("BackendCrashed", "Another RPC request caused the backend to stop.", BackendDiagnostics());
-                    if (cleanupFailure is not null)
-                        failure = new RpcException(
-                            failure.ErrorType,
-                            failure.Message,
-                            failure.Trace,
-                            new AggregateException(failure, cleanupFailure));
-                    completion.TrySetException(failure);
-                }
+                    completion.TrySetException(pendingFailure);
             }
+            return true;
         }
     }
 
@@ -543,6 +569,8 @@ public sealed class StdioRpcClient : IDisposable
 
     private void RecordCrash()
     {
+        if (_breakerThreshold == 0)
+            return;
         lock (_breakerLock)
         {
             var now = DateTime.UtcNow;
@@ -553,6 +581,8 @@ public sealed class StdioRpcClient : IDisposable
 
     private bool IsBreakerOpen()
     {
+        if (_breakerThreshold == 0)
+            return false;
         lock (_breakerLock)
         {
             TrimCrashes(DateTime.UtcNow);

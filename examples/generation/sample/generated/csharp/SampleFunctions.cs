@@ -11,123 +11,27 @@ namespace ModulePlatform
     public static class SampleFunctions
     {
         /// <summary>
-        /// Write state: block the RPC backend and show a chart window.
+        /// Calls the corresponding Python business function.
         /// </summary>
-        public static void Show_chart_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke("show_chart", jsonArgs);
+        public static bool Send_hearbeats_pyf(string device_id, string stationunit) =>
+            SampleRuntime.Client.Invoke<bool>("send_hearbeats", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit) });
 
         /// <summary>
-        /// Write state: block the RPC backend and show a chart window.
+        /// Calls the corresponding Python business function.
         /// </summary>
-        public static void Show_chart_pyf(double[] values, string kind, string title) =>
-            SampleRuntime.Client.Invoke("show_chart", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values), ["kind"] = JsonValue.Create(kind), ["title"] = JsonValue.Create(title) });
+        public static bool Send_test_start_pyf(string device_id, int stationunit, int fixtureunit, string barcode) =>
+            SampleRuntime.Client.Invoke<bool>("send_test_start", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode) });
 
         /// <summary>
-        /// Return the sum of two integers.
+        /// Calls the corresponding Python business function.
         /// </summary>
-        public static int Add_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<int>("add", jsonArgs);
+        public static bool Send_test_end_pyf(string device_id, int stationunit, int fixtureunit, string barcode, int result) =>
+            SampleRuntime.Client.Invoke<bool>("send_test_end", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode), ["result"] = JsonValue.Create(result) });
 
         /// <summary>
-        /// Return the sum of two integers.
+        /// Calls the corresponding Python business function.
         /// </summary>
-        public static int Add_pyf(int a, int b) =>
-            SampleRuntime.Client.Invoke<int>("add", new JsonObject { ["a"] = JsonValue.Create(a), ["b"] = JsonValue.Create(b) });
-
-        /// <summary>
-        /// Delete an item through a function imported from another Python file.
-        /// </summary>
-        public static int[] Delete_item_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<int[]>("delete_item", jsonArgs);
-
-        /// <summary>
-        /// Delete an item through a function imported from another Python file.
-        /// </summary>
-        public static int[] Delete_item_pyf(int[] values, int index) =>
-            SampleRuntime.Client.Invoke<int[]>("delete_item", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values), ["index"] = JsonValue.Create(index) });
-
-        /// <summary>
-        /// Return a float array unchanged.
-        /// </summary>
-        public static double[] Echo_floats_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<double[]>("echo_floats", jsonArgs);
-
-        /// <summary>
-        /// Return a float array unchanged.
-        /// </summary>
-        public static double[] Echo_floats_pyf(double[] values) =>
-            SampleRuntime.Client.Invoke<double[]>("echo_floats", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values) });
-
-        /// <summary>
-        /// Return a string array unchanged.
-        /// </summary>
-        public static string[] Echo_strings_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<string[]>("echo_strings", jsonArgs);
-
-        /// <summary>
-        /// Return a string array unchanged.
-        /// </summary>
-        public static string[] Echo_strings_pyf(string[] values) =>
-            SampleRuntime.Client.Invoke<string[]>("echo_strings", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values) });
-
-        /// <summary>
-        /// Return a boolean array unchanged.
-        /// </summary>
-        public static bool[] Echo_bools_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<bool[]>("echo_bools", jsonArgs);
-
-        /// <summary>
-        /// Return a boolean array unchanged.
-        /// </summary>
-        public static bool[] Echo_bools_pyf(bool[] values) =>
-            SampleRuntime.Client.Invoke<bool[]>("echo_bools", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values) });
-
-        /// <summary>
-        /// Return a two-dimensional integer array unchanged.
-        /// </summary>
-        public static int[][] Echo_int_matrix_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<int[][]>("echo_int_matrix", jsonArgs);
-
-        /// <summary>
-        /// Return a two-dimensional integer array unchanged.
-        /// </summary>
-        public static int[][] Echo_int_matrix_pyf(int[][] values) =>
-            SampleRuntime.Client.Invoke<int[][]>("echo_int_matrix", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values) });
-
-        /// <summary>
-        /// Return the input string with a suffix.
-        /// </summary>
-        public static string Echo_aaa_pyf_json(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<string>("echo_aaa", jsonArgs);
-
-        /// <summary>
-        /// Return the input string with a suffix.
-        /// </summary>
-        public static string Echo_aaa_pyf(string values) =>
-            SampleRuntime.Client.Invoke<string>("echo_aaa", new JsonObject { ["values"] = JsonValue.Create(values) });
-
-        /// <summary>
-        /// Return a DTO containing a datetime.
-        /// </summary>
-        public static Class_a Fun_b_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<Class_a>("fun_b", jsonArgs);
-
-        /// <summary>
-        /// Return a DTO containing a datetime.
-        /// </summary>
-        public static Class_a Fun_b_pyf(string a, int b) =>
-            SampleRuntime.Client.Invoke<Class_a>("fun_b", new JsonObject { ["a"] = JsonValue.Create(a), ["b"] = JsonValue.Create(b) });
-
-        /// <summary>
-        /// Read a nested DTO value.
-        /// </summary>
-        public static int Fun_c_pyf(string jsonArgs) =>
-            SampleRuntime.Client.Invoke<int>("fun_c", jsonArgs);
-
-        /// <summary>
-        /// Read a nested DTO value.
-        /// </summary>
-        public static int Fun_c_pyf(Class_b a) =>
-            SampleRuntime.Client.Invoke<int>("fun_c", new JsonObject { ["a"] = JsonSerializer.SerializeToNode(a) });
+        public static int Random_num_pyf() =>
+            SampleRuntime.Client.Invoke<int>("random_num", new JsonObject());
     }
 }

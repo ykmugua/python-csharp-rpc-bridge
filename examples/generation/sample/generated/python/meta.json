@@ -1,369 +1,103 @@
 {
   "module": "sample",
   "exe_name": "sample_rpc.exe",
-  "source_hash": "a68285ded7a157a61012746a4c165d6e245b16729bf780e1f2c6c5716a04438e",
+  "source_hash": "70350f9e4af7a3883a2458fca1b28a7f6d0a5b54a032815c723a2cc38731b8d9",
   "built_at": "1970-01-01T00:00:00+00:00",
   "functions": [
     {
-      "qualname": "show_chart",
+      "qualname": "send_hearbeats",
       "params": [
         {
-          "name": "values",
-          "annotation": "list[float]",
+          "name": "device_id",
+          "annotation": "str",
           "has_default": false,
           "default": null
         },
         {
-          "name": "kind",
+          "name": "stationunit",
           "annotation": "str",
-          "has_default": true,
-          "default": "line"
-        },
-        {
-          "name": "title",
-          "annotation": "str",
-          "has_default": true,
-          "default": "Chart"
+          "has_default": false,
+          "default": null
         }
       ],
-      "return_annotation": "None",
-      "doc": "Write state: block the RPC backend and show a chart window."
+      "return_annotation": "bool",
+      "doc": ""
     },
     {
-      "qualname": "add",
+      "qualname": "send_test_start",
       "params": [
         {
-          "name": "a",
+          "name": "device_id",
+          "annotation": "str",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "stationunit",
           "annotation": "int",
           "has_default": false,
           "default": null
         },
         {
-          "name": "b",
+          "name": "fixtureunit",
+          "annotation": "int",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "barcode",
+          "annotation": "str",
+          "has_default": false,
+          "default": null
+        }
+      ],
+      "return_annotation": "bool",
+      "doc": ""
+    },
+    {
+      "qualname": "send_test_end",
+      "params": [
+        {
+          "name": "device_id",
+          "annotation": "str",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "stationunit",
+          "annotation": "int",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "fixtureunit",
+          "annotation": "int",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "barcode",
+          "annotation": "str",
+          "has_default": false,
+          "default": null
+        },
+        {
+          "name": "result",
           "annotation": "int",
           "has_default": false,
           "default": null
         }
       ],
+      "return_annotation": "bool",
+      "doc": ""
+    },
+    {
+      "qualname": "random_num",
+      "params": [],
       "return_annotation": "int",
-      "doc": "Return the sum of two integers."
-    },
-    {
-      "qualname": "delete_item",
-      "params": [
-        {
-          "name": "values",
-          "annotation": "list[int]",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "index",
-          "annotation": "int",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "list[int]",
-      "doc": "Delete an item through a function imported from another Python file."
-    },
-    {
-      "qualname": "echo_floats",
-      "params": [
-        {
-          "name": "values",
-          "annotation": "list[float]",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "list[float]",
-      "doc": "Return a float array unchanged."
-    },
-    {
-      "qualname": "echo_strings",
-      "params": [
-        {
-          "name": "values",
-          "annotation": "list[str]",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "list[str]",
-      "doc": "Return a string array unchanged."
-    },
-    {
-      "qualname": "echo_bools",
-      "params": [
-        {
-          "name": "values",
-          "annotation": "list[bool]",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "list[bool]",
-      "doc": "Return a boolean array unchanged."
-    },
-    {
-      "qualname": "echo_int_matrix",
-      "params": [
-        {
-          "name": "values",
-          "annotation": "list[list[int]]",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "list[list[int]]",
-      "doc": "Return a two-dimensional integer array unchanged."
-    },
-    {
-      "qualname": "echo_aaa",
-      "params": [
-        {
-          "name": "values",
-          "annotation": "str",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "str",
-      "doc": "Return the input string with a suffix."
-    },
-    {
-      "qualname": "fun_b",
-      "params": [
-        {
-          "name": "a",
-          "annotation": "str",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "b",
-          "annotation": "int",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "Class_a",
-      "doc": "Return a DTO containing a datetime."
-    },
-    {
-      "qualname": "fun_c",
-      "params": [
-        {
-          "name": "a",
-          "annotation": "Class_b",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "int",
-      "doc": "Read a nested DTO value."
+      "doc": ""
     }
   ],
-  "classes": [
-    {
-      "name": "Class_a",
-      "init_params": [
-        {
-          "name": "data_1",
-          "annotation": "str",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "data_2",
-          "annotation": "int",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "data_3",
-          "annotation": "datetime",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "fields": [
-        {
-          "name": "data_1",
-          "annotation": "str",
-          "writable": true
-        },
-        {
-          "name": "data_2",
-          "annotation": "int",
-          "writable": true
-        },
-        {
-          "name": "data_3",
-          "annotation": "datetime",
-          "writable": true
-        }
-      ],
-      "methods": []
-    },
-    {
-      "name": "Class_b",
-      "init_params": [
-        {
-          "name": "data_1",
-          "annotation": "Class_a",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "data_2",
-          "annotation": "int",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "fields": [
-        {
-          "name": "data_1",
-          "annotation": "Class_a",
-          "writable": true
-        },
-        {
-          "name": "data_2",
-          "annotation": "int",
-          "writable": true
-        }
-      ],
-      "methods": []
-    },
-    {
-      "name": "TextProcessor",
-      "init_params": [
-        {
-          "name": "lang",
-          "annotation": "str",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "verbose",
-          "annotation": "bool",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "fields": [
-        {
-          "name": "lang",
-          "annotation": "str",
-          "writable": true
-        },
-        {
-          "name": "verbose",
-          "annotation": "bool",
-          "writable": true
-        },
-        {
-          "name": "calls",
-          "annotation": "int",
-          "writable": true
-        }
-      ],
-      "methods": [
-        {
-          "qualname": "TextProcessor.normalize",
-          "name": "normalize",
-          "params": [
-            {
-              "name": "text",
-              "annotation": "str",
-              "has_default": false,
-              "default": null
-            }
-          ],
-          "return_annotation": "str",
-          "doc": "Write state by incrementing calls, then normalize whitespace."
-        },
-        {
-          "qualname": "TextProcessor.get_calls",
-          "name": "get_calls",
-          "params": [],
-          "return_annotation": "int",
-          "doc": "Read state by returning the number of normalize calls."
-        }
-      ]
-    }
-  ],
-  "dtos": [
-    {
-      "name": "Class_a",
-      "init_params": [
-        {
-          "name": "data_1",
-          "annotation": "str",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "data_2",
-          "annotation": "int",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "data_3",
-          "annotation": "datetime",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "fields": [
-        {
-          "name": "data_1",
-          "annotation": "str",
-          "writable": true
-        },
-        {
-          "name": "data_2",
-          "annotation": "int",
-          "writable": true
-        },
-        {
-          "name": "data_3",
-          "annotation": "datetime",
-          "writable": true
-        }
-      ]
-    },
-    {
-      "name": "Class_b",
-      "init_params": [
-        {
-          "name": "data_1",
-          "annotation": "Class_a",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "data_2",
-          "annotation": "int",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "fields": [
-        {
-          "name": "data_1",
-          "annotation": "Class_a",
-          "writable": true
-        },
-        {
-          "name": "data_2",
-          "annotation": "int",
-          "writable": true
-        }
-      ]
-    }
-  ]
+  "classes": [],
+  "dtos": []
 }

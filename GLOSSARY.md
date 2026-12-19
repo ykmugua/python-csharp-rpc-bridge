@@ -56,6 +56,14 @@ _Avoid_: client demo, usage sample, test app
 The user-level `RPC_PROJECT_ROOT` environment variable that points at the repository root; `build.bat` reads it to locate `src` and `toolchain` when invoked from any working directory, and the runtime uses it as a fallback location for the project virtual environment Python.
 _Avoid_: install path, home directory variable
 
+**Restart circuit breaker**:
+A sliding-window limit on backend crashes and timeouts (default three within 60 seconds) that blocks starting the backend until older crashes leave the window; a threshold of zero disables it.
+_Avoid_: restart throttle, crash limit
+
+**Restart on timeout**:
+An opt-in runtime policy that starts a fresh backend after a timeout stops the previous one; disabled by default, and failed calls are never replayed.
+_Avoid_: auto-retry, transparent reconnect
+
 Build output roots are absolute paths only; relative paths are rejected with a clear build error.
 
 Pre-build source backups are relative to the directory containing build.bat; the configured build output root remains absolute.

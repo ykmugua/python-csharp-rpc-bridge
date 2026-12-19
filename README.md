@@ -118,6 +118,22 @@ finally
 
 可运行的完整调用示例见 [examples/csharp/Program.cs](./examples/csharp/Program.cs)。一键构建只生成模块 DLL 和后端，不会编译该可选示例程序。
 
+## 运行时配置
+
+生成的 `<模块名>Runtime` 默认按 30 秒超时、超时不自动重启、3 次/60 秒熔断运行。不调用 `Configure` 时按默认值；默认值统一在 `src\csharp\ModulePlatform.PyfRpc\RpcDefaults.cs` 的 `RpcDefaults` 常量里定义（生成 Runtime、`StdioRpcClient`、`BackendLocator` 共用）。需要特殊配置时在 `Start()` 之前（或 `Stop()` 之后）调用一次：
+
+```csharp
+SampleRuntime.Configure(
+    timeoutMs: 60_000,        // 默认 30_000
+    restartOnTimeout: true,   // 默认 false
+    breakerThreshold: 3,      // 默认 3；0 = 禁用熔断
+    breakerWindowMs: 60_000); // 默认 60_000
+```
+
+- 超时：杀掉后端进程；当前调用抛 `RpcException(ErrorType="Timeout")`，其它 pending 调用抛 `BackendCrashed`；不重试、不重放。
+- `restartOnTimeout: true`：超时杀进程后立即启动新后端（旧的有状态代理失效）；默认 `false` 只杀不启，后续调用报 `NotRunning`，需手动 `Restart()`。
+- 熔断：窗口内超时/崩溃次数达到阈值后拒绝自动重启和 `Start`/`Restart`（`Restart circuit breaker is open.`），等最早的崩溃滑出窗口后恢复；`breakerThreshold = 0` 禁用熔断。
+
 ## Python 接口约束
 
 - 基础类型：`int`、`float`、`str`、`bool`、`datetime`。

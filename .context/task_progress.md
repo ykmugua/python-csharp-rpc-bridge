@@ -53,3 +53,10 @@
 - `StdioRpcClient` 上的 `jsonArgs` 重载保留（库级逃生口，不属于生成门面）。
 - 同步更新 `docs\需求说明.md` 5.4 #7 与 `tests\test_generators.py`（断言生成门面不含 `jsonArgs`）；重新生成 `examples\generation\sample\generated\csharp\SampleFunctions.cs`（只剩 `Send_hearbeats_pyf(device_id, stationunit)` 等强类型方法）。
 - 验证：`dotnet build` 0 warnings / 0 errors；slowmod + harness `ALL CHECKS PASSED`；自包含 pytest 34 passed（完整 pytest 仍受用户替换 sample.py 导致的 2 个旧断言失败影响）。
+
+## 修复 CI（测试与 C# 示例匹配新 sample）
+- `tests\test_business.py`：改为只测 `tests\fixtures\business.py`（add / summarize / TextProcessor），不再直接运行可编辑的 `examples\generation\sample.py`。
+- `tests\test_generators.py`：`test_generated_rpc_and_facade_cover_the_sample` 改为通用断言（生成成功、SampleFunctions 存在、无 jsonArgs、Runtime.Configure 使用 RpcDefaults）；新增 `test_generated_facade_covers_dto_and_local_dependency` 保留 DTO JsonPropertyName + 本地依赖复制 + 强类型签名覆盖。
+- `examples\csharp\Program.cs`：更新为当前 sample API（`Random_num_pyf()`、`Send_hearbeats_pyf`、`Send_test_start_pyf`、`Send_test_end_pyf`）。
+- 重新生成 sample 产物（含用户将 random_num 改为 float 的改动）。
+- 验证：`uv run python -m pytest -q` → 40 passed；bridge DLL + 示例构建 0 warnings / 0 errors；`SampleExample.exe` exit 0（HTTP 接口在无本地服务时返回 False）。

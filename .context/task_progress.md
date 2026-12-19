@@ -1,19 +1,32 @@
 # Python-C# RPC Bridge — 当前进度
 
-## 已完成
-- 与用户通过 grilling 达成共识：路线 a（强类型 DTO），datetime 映射 System.DateTime，DTO 最多三层，二维标量/datetime 数组，删除 dict/JsonObject 细分类型，统一错误码，保留旧 sample 并新增 DTO 示例，先写 ADR/术语。
-- 创建/更新 `GLOSSARY.md` 与 `docs/adr/0001-dto-by-value-vs-stateful-proxy.md`。
-- 修改 scanner 支持 datetime、DTO、二维标量数组；拒绝 dict、dict[...]、三维数组、DTO 数组、循环 DTO、超三层 DTO。
-- 修改 meta_gen 输出 dtos；cs_gen 生成 DTO 类、DateTime、int[][] 等；rpc_gen/template 支持 DTO/datetime 编解码。
-- 恢复并更新 `modules/sample.py`：旧函数 + `Class_a` / `Class_b` DTO 示例 + 二维数组示例 + `TextProcessor`。
-- 更新 tests：scanner/generator/rpc/business 测试。
+## 已完成（目录整理 + DTO 修复 + 环境/构建脚本）
+- 目录结构：生成示例在 `examples/generation/`（`build.bat`、`build.json`、`sample.py`、`modules/_arithmetic.py`、`sample/generated/`）；调用示例在 `examples/csharp/`；`src/csharp/ModulePlatform.PyfRpc/` 已去掉多余 `src`。
+- DTO：`cs_gen.py` 生成 `[JsonPropertyName("<python_field>")]`，已重新生成 `Class_a.cs` / `Class_b.cs`，测试与需求说明已同步。
+- `setup.ps1`（根目录，Windows PowerShell 5.1 兼容，UTF-8 BOM）：
+  - 写入用户级 `RPC_PROJECT_ROOT`；
+  - 先检查/下载 uv（官方 install.ps1），再 `uv python find/install 3.14` + `uv sync --locked` 安装 Python 依赖；
+  - .NET SDK 8+ 缺失时先询问是否 winget 安装，拒绝/失败给官方链接；
+  - Zig 仅 pack 需要，缺失时先询问是否下载 0.17.0（校验 SHA256 解压到 `toolchain/`），拒绝给链接；
+  - `-CheckOnly` 只检查不改环境；实测默认与 `-CheckOnly` 均 exit 0。
+- 修复 `build.bat` 在含 `()` 的路径（如 `新建文件夹 (3)`）下崩溃：块内路径变量改用延迟展开 `!VAR!`；读取 `build.json` 时用 `chcp 65001` + `PYTHONIOENCODING=utf-8` 避免中文 `outputRoot` 乱码，读完恢复代码页。
+- `examples/generation/build.bat`：
+  - `PROJECT_ROOT` 读取 `RPC_PROJECT_ROOT` 环境变量（未设置时回退到 `%~dp0..\..`），`BAT_DIR` 取 `%~dp0`，不硬编码示例路径；
+  - `OUTPUT_DIR=%OUTPUT_ROOT%`，产物直接写入 outputRoot（不再拼 `out\net48`）；
+  - build.json 解析改用 `uv run --quiet --project "%PROJECT_ROOT%" python -c ...`，不依赖系统 python。
+- 同步更新：`SampleExample.csproj` 默认 `PyfOutputDir=E:\personal\xqk\rpc-build`、CI（`${{ runner.temp }}/rpc-build`）、README、docs、toolchain README、GLOSSARY（Build output root 直出；新增 Project root variable）。
+
+## 验证
+- `setup.ps1` 默认与 `-CheckOnly`：exit 0；用户级 `RPC_PROJECT_ROOT=E:\personal\xqk\python-csharp-rpc-bridge`。
 - `uv run python -m pytest -q`：41 passed。
-- 重新生成 `modules/sample/generated/*` 并 `dotnet build examples/csharp/SampleExample.csproj -c Release --no-restore`：0 warnings, 0 errors。
+- 从 `C:\` 带 `RPC_PROJECT_ROOT` 运行 `examples\generation\build.bat`：成功；不设环境变量时的相对路径回退也成功；compile 输出到 `E:\personal\xqk\rpc-build\sample.dll`。
+- `dotnet build examples\csharp\SampleExample.csproj -c Release`：0 warnings / 0 errors；`SampleExample.exe` exit 0（DTO、嵌套 DTO、数组、TextProcessor 正常）。
 
-## 注意事项
-- 删除 dict / dict[...] 是破坏性改动，文档仍有部分旧描述未完全替换，README 和需求说明的中文文本编码/内容未精确匹配，需人工复核。
-- DTO 字段 C# 属性名保持 PascalCase + 下划线，如 `Data_1`；JSON 字段名仍为 Python 字段名 `data_1`，由配置对象/文本映射，未生成 `[JsonPropertyName]`。
-- DTO 数组、datetime 数组在函数参数编码中依赖 System.Linq，`SampleFunctions.cs` 已 `using System.Linq`；proxy `CLASS_TEMPLATE` 尚未 using System.Linq，但当前 TextProcessor 无 datetime 数组字段/参数。
+## 运行时 Python 解释器选择（BackendLocator）
+- 解析顺序：`PYF_PYTHON`（显式覆盖）→ `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe`（存在时）→ PATH 中的 `python`；`pack` 的 `<module>_rpc.exe` 优先于脚本。
+- 验证：清空 PATH 中的 Python 并设置 `RPC_PROJECT_ROOT` 后运行 `SampleExample.exe`：exit 0；两者都没有时运行失败；`pytest` 41 passed。
 
-- 用户更新需求：输出配置为“任意路径下 /out/net48”；取消 git 自动 add/commit，改为 compile/pack 前把编译的 Python 原文件备份到 bak 文件夹，命名为 文件名_备份时间.py。
-- 已向 GLOSSARY.md 增加 Build output root 与 Pre-build source backup 术语。尚未修改 build.bat 或新增 JSON。
+## 备注
+- 旧输出目录 `E:\personal\xqk\rpc-build\out\net48` 仍在（策略限制未能自动删除），可手动删除；示例构建的 `**/*.py` 可能把其中旧文件一并复制。
+- `build.bat` 备份文件名用 `%DATE%`，中文区域带“周六/周X”（既有行为，未改）。
+- 所有改动留在工作区，尚未 commit。

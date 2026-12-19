@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <PyfGeneratedDir Condition="'$(PyfGeneratedDir)' == ''">$(MSBuildThisFileDirectory)..\..\modules\sample\generated\csharp</PyfGeneratedDir>
+    <PyfGeneratedDir Condition="'$(PyfGeneratedDir)' == ''">$(MSBuildThisFileDirectory)..\..\examples\generation\sample\generated\csharp</PyfGeneratedDir>
   </PropertyGroup>
   <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
     <PackageReference Include="System.Text.Json" Version="8.0.5" />

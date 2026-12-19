@@ -2,9 +2,9 @@
 from pathlib import Path
 import sys
 
-modules_dir = Path(__file__).parent.parent / "modules"
-sys.path.insert(0, str(modules_dir))
-sample_module = run_path(str(modules_dir / "sample.py"))
+generation_dir = Path(__file__).parent.parent / "examples" / "generation"
+sys.path.insert(0, str(generation_dir))
+sample_module = run_path(str(generation_dir / "sample.py"))
 SampleTextProcessor = sample_module["TextProcessor"]
 add = sample_module["add"]
 delete_item = sample_module["delete_item"]

@@ -7,25 +7,28 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <PyfOutputDir Condition="'$(PyfOutputDir)' == ''">..\..\modules\sample\out\net48</PyfOutputDir>
+    <PyfOutputDir Condition="'$(PyfOutputDir)' == ''">E:\personal\xqk\rpc-build</PyfOutputDir>
     <PyfModuleName Condition="'$(PyfModuleName)' == ''">sample</PyfModuleName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="All" />
+  </ItemGroup>
+  <ItemGroup>
     <Reference Include="$(PyfModuleName)">
-      <HintPath>$(PyfOutputDir)\$(PyfModuleName).dll</HintPath>
+      <HintPath>$(PyfOutputDir)/$(PyfModuleName).dll</HintPath>
     </Reference>
     <Reference Include="System.Text.Json">
-      <HintPath>$(PyfOutputDir)\System.Text.Json.dll</HintPath>
+      <HintPath>$(PyfOutputDir)/System.Text.Json.dll</HintPath>
     </Reference>
-    <Content Include="$(PyfOutputDir)\*.dll"
-             Exclude="$(PyfOutputDir)\$(PyfModuleName).dll;$(PyfOutputDir)\ModulePlatform.dll"
+    <Content Include="$(PyfOutputDir)/*.dll"
+             Exclude="$(PyfOutputDir)/$(PyfModuleName).dll;$(PyfOutputDir)/ModulePlatform.dll"
              Link="%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(PyfOutputDir)\**\*.py"
+    <Content Include="$(PyfOutputDir)/**/*.py"
              Link="%(RecursiveDir)%(Filename)%(Extension)"
              CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="$(PyfOutputDir)\$(PyfModuleName)_rpc.exe"
-             Condition="Exists('$(PyfOutputDir)\$(PyfModuleName)_rpc.exe')"
+    <Content Include="$(PyfOutputDir)/$(PyfModuleName)_rpc.exe"
+             Condition="Exists('$(PyfOutputDir)/$(PyfModuleName)_rpc.exe')"
              Link="$(PyfModuleName)_rpc.exe"
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

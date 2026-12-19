@@ -48,10 +48,25 @@ public static class BackendLocator
                 scriptPath);
         }
 
-        var pythonPath = Environment.GetEnvironmentVariable("PYF_PYTHON");
-        if (string.IsNullOrWhiteSpace(pythonPath))
-            pythonPath = "python";
-        return new StdioRpcClient(pythonPath, arguments: new[] { Path.GetFullPath(scriptPath) });
+        return new StdioRpcClient(ResolvePython(), arguments: new[] { Path.GetFullPath(scriptPath) });
+    }
+
+    // PYF_PYTHON overrides; otherwise prefer the project virtual environment, then PATH python.
+    private static string ResolvePython()
+    {
+        var configuredPython = Environment.GetEnvironmentVariable("PYF_PYTHON");
+        if (!string.IsNullOrWhiteSpace(configuredPython))
+            return configuredPython;
+
+        var projectRoot = Environment.GetEnvironmentVariable("RPC_PROJECT_ROOT");
+        if (!string.IsNullOrWhiteSpace(projectRoot))
+        {
+            var venvPython = Path.Combine(projectRoot.Trim(), ".venv", "Scripts", "python.exe");
+            if (File.Exists(venvPython))
+                return venvPython;
+        }
+
+        return "python";
     }
 
     private static string ResolveDirectory(Assembly callerAssembly, Assembly? entryAssembly)

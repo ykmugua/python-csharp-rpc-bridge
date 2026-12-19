@@ -9,15 +9,15 @@ bin/
 obj/
 
 # Module build artifacts
-/modules/*/out/
-/modules/*/generated/python/*.exe
-/modules/*/generated/python/*.build/
-/modules/*/generated/python/*.dist/
+/examples/generation/*/out/
+/examples/generation/*/generated/python/*.exe
+/examples/generation/*/generated/python/*.build/
+/examples/generation/*/generated/python/*.dist/
 /toolchain/zig-*/
 
 # Virtual environments
 .venv
 
 # Local pre-build source backups
-/modules/bak/
+/examples/generation/bak/
 

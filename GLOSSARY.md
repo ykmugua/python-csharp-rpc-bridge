@@ -33,14 +33,30 @@ The number of list layers in a Python annotation. `list[int]` has array rank one
 _Avoid_: dimensions, matrix depth
 
 **Build output root**:
-An absolute directory configured by `build.json`. `build.bat` appends the fixed `out\net48` artifact path to it, independently of the selected module.
+An absolute directory configured by `build.json`. `build.bat` writes build artifacts directly into it, independently of the selected module.
 _Avoid_: output dir, publish dir, target dir
 
 **Pre-build source backup**:
 A timestamped copy of the selected Python business source file created before compile or pack and stored in the `bak` directory next to `build.bat`.
 _Avoid_: git snapshot, commit, version history
 
+**Generation example**:
+The checked-in Python business module, its local dependency package, and its build entry used to demonstrate the scan-and-generate workflow.
+_Avoid_: sample module, demo project
+
+**Local dependency package**:
+A Python package under a **generation example** whose modules the entry module imports; the generator copies it beside the generated backend.
+_Avoid_: helper folder, shared library, model package
+
+**Calling example**:
+The checked-in C# program used to demonstrate calling a generated module through the bridge runtime.
+_Avoid_: client demo, usage sample, test app
+
+**Project root variable**:
+The user-level `RPC_PROJECT_ROOT` environment variable that points at the repository root; `build.bat` reads it to locate `src` and `toolchain` when invoked from any working directory, and the runtime uses it as a fallback location for the project virtual environment Python.
+_Avoid_: install path, home directory variable
+
 Build output roots are absolute paths only; relative paths are rejected with a clear build error.
 
-Pre-build source backups are relative to the directory containing uild.bat; the configured build output root remains absolute.
+Pre-build source backups are relative to the directory containing build.bat; the configured build output root remains absolute.
 

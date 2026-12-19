@@ -1,7 +1,14 @@
 @echo off
 setlocal EnableDelayedExpansion
 
-set "PROJECT_ROOT=%~dp0.."
+set "PROJECT_ROOT="
+if defined RPC_PROJECT_ROOT for %%I in ("%RPC_PROJECT_ROOT%") do set "PROJECT_ROOT=%%~fI"
+if not defined PROJECT_ROOT for %%I in ("%~dp0..\..") do set "PROJECT_ROOT=%%~fI"
+if not exist "!PROJECT_ROOT!\src\csharp\ModulePlatform.csproj" (
+    echo [RPC-BUILD-ENV] Cannot locate the project root. Set RPC_PROJECT_ROOT or run setup.ps1.
+    set "BUILD_EXIT_CODE=1"
+    goto failed
+)
 for %%I in ("%~dp0.") do set "BAT_DIR=%%~fI\"
 set "TOOLCHAIN_ROOT=%PROJECT_ROOT%\toolchain"
 set "CONFIG_FILE=%BAT_DIR%build.json"
@@ -20,15 +27,21 @@ set "PUSHED="
 set "BUILD_EXIT_CODE="
 set /a SOURCE_COUNT=0
 
-if not exist "%CONFIG_FILE%" (
+if not exist "!CONFIG_FILE!" (
     echo [RPC-BUILD-CONFIG] build.json is required next to build.bat.
     set "BUILD_EXIT_CODE=1"
     goto failed
 )
 
-for /f "usebackq delims=" %%A in (`python -c "import json,sys,pathlib; p=pathlib.Path(sys.argv[1]); d=json.loads(p.read_text(encoding='utf-8-sig')); root=d.get('outputRoot'); assert isinstance(root,str) and root.strip(), '[RPC-BUILD-CONFIG] outputRoot is required'; assert pathlib.PurePath(root).is_absolute(), '[RPC-BUILD-CONFIG] outputRoot must be an absolute path: '+root; print(root.rstrip('/\\'))" "%CONFIG_FILE%"`) do set "OUTPUT_ROOT=%%A"
+set "OLD_CODEPAGE="
+for /f "tokens=2 delims=:" %%A in ('chcp') do set "OLD_CODEPAGE=%%A"
+chcp 65001 >nul
+set "PYTHONIOENCODING=utf-8"
+for /f "usebackq delims=" %%A in (`uv run --quiet --project "%PROJECT_ROOT%" python -c "import json,sys,pathlib; p=pathlib.Path(sys.argv[1]); d=json.loads(p.read_text(encoding='utf-8-sig')); root=d.get('outputRoot'); assert isinstance(root,str) and root.strip(), '[RPC-BUILD-CONFIG] outputRoot is required'; assert pathlib.PurePath(root).is_absolute(), '[RPC-BUILD-CONFIG] outputRoot must be an absolute path: '+root; print(root.rstrip('/\\'))" "%CONFIG_FILE%"`) do set "OUTPUT_ROOT=%%A"
+if defined OLD_CODEPAGE chcp %OLD_CODEPAGE% >nul
+set "PYTHONIOENCODING="
 if errorlevel 1 (
-    echo [RPC-BUILD-CONFIG] Failed to read outputRoot from build.json.
+    echo [RPC-BUILD-CONFIG] Failed to read outputRoot from build.json. Check that uv is installed; run setup.ps1.
     set "BUILD_EXIT_CODE=1"
     goto failed
 )
@@ -38,7 +51,7 @@ if not defined OUTPUT_ROOT (
     goto failed
 )
 
-set "OUTPUT_DIR=%OUTPUT_ROOT%\out\net48"
+set "OUTPUT_DIR=%OUTPUT_ROOT%"
 
 echo Python files in %BAT_DIR%:
 for %%F in ("%BAT_DIR%*.py") do if exist "%%~fF" call :list_source "%%~fF"
@@ -84,9 +97,9 @@ if /I "%BUILD_MODE%"=="pack" (
     set "DO_PACK=1"
 )
 
-if not exist "%MODULE_ROOT%" mkdir "%MODULE_ROOT%"
+if not exist "!MODULE_ROOT!" mkdir "!MODULE_ROOT!"
 if errorlevel 1 goto failed
-if not exist "%OUTPUT_DIR%" mkdir "%OUTPUT_DIR%"
+if not exist "!OUTPUT_DIR!" mkdir "!OUTPUT_DIR!"
 if errorlevel 1 goto failed
 
 if "%DO_COMPILE%"=="1" (
@@ -102,12 +115,12 @@ set "SOURCE_DATE_EPOCH=0"
 
 rem Remove any executable packaged by a previous run from the output directory.
 echo [%BUILD_MODE%] Removing stale packaged executable...
-if exist "%OUTPUT_DIR%\%MODULE_NAME%_rpc.exe" del /Q "%OUTPUT_DIR%\%MODULE_NAME%_rpc.exe"
+if exist "!OUTPUT_DIR!\!MODULE_NAME!_rpc.exe" del /Q "!OUTPUT_DIR!\!MODULE_NAME!_rpc.exe"
 
 rem Wipe the entire generated tree so stale dependencies and facades cannot survive.
-if exist "%MODULE_ROOT%\generated" (
+if exist "!MODULE_ROOT!\generated" (
     echo [%BUILD_MODE%] Cleaning generated directory...
-    rmdir /S /Q "%MODULE_ROOT%\generated"
+    rmdir /S /Q "!MODULE_ROOT!\generated"
     if errorlevel 1 goto failed
 )
 
@@ -117,26 +130,26 @@ echo [%BUILD_MODE%] Refreshing generated sources for %MODULE_NAME%...
 if "%DO_PACK%"=="1" (
     call :configure_zig
     if errorlevel 1 goto failed
-    uv run --with nuitka python -m python_csharp_rpc_bridge.build_tools.build --source-file "%SOURCE_FILE%" --output-root "%MODULE_ROOT%" --nuitka --nuitka-zig
+    uv run --with nuitka python -m python_csharp_rpc_bridge.build_tools.build --source-file "!SOURCE_FILE!" --output-root "!MODULE_ROOT!" --nuitka --nuitka-zig
 ) else (
-    uv run python -m python_csharp_rpc_bridge.build_tools.build --source-file "%SOURCE_FILE%" --output-root "%MODULE_ROOT%"
+    uv run python -m python_csharp_rpc_bridge.build_tools.build --source-file "!SOURCE_FILE!" --output-root "!MODULE_ROOT!"
 )
 if errorlevel 1 goto failed
 
 rem Copy the freshly generated Python sources into the output folder.
 echo [%BUILD_MODE%] Updating Python source files in %OUTPUT_DIR%...
-xcopy /Y /I /S "%MODULE_ROOT%\generated\python\*.py" "%OUTPUT_DIR%\" >nul
+xcopy /Y /I /S "!MODULE_ROOT!\generated\python\*.py" "!OUTPUT_DIR!\" >nul
 if errorlevel 1 goto failed
 
 if "%DO_COMPILE%"=="1" (
-    echo [%BUILD_MODE%] Building .NET Framework 4.8 DLL: %MODULE_NAME%.dll
-    dotnet build src\csharp\ModulePlatform.csproj -c Release -o "%OUTPUT_DIR%" -p:PyfModuleName="%MODULE_NAME%" -p:PyfGeneratedDir="%MODULE_ROOT%\generated\csharp" -p:PyfBackendDir="%OUTPUT_DIR%"
+    echo [!BUILD_MODE!] Building .NET Framework 4.8 DLL: !MODULE_NAME!.dll
+    dotnet build src\csharp\ModulePlatform.csproj -c Release -o "!OUTPUT_DIR!" -p:PyfModuleName="!MODULE_NAME!" -p:PyfGeneratedDir="!MODULE_ROOT!\generated\csharp" -p:PyfBackendDir="!OUTPUT_DIR!"
     if errorlevel 1 goto failed
 )
 
 if "%DO_PACK%"=="1" (
-    echo [%BUILD_MODE%] Copying Zig/Nuitka packaged executable to %OUTPUT_DIR%...
-    copy /Y "%MODULE_ROOT%\generated\python\%MODULE_NAME%_rpc.exe" "%OUTPUT_DIR%\" >nul
+    echo [!BUILD_MODE!] Copying Zig/Nuitka packaged executable to !OUTPUT_DIR!...
+    copy /Y "!MODULE_ROOT!\generated\python\!MODULE_NAME!_rpc.exe" "!OUTPUT_DIR!\" >nul
     if errorlevel 1 goto failed
 )
 
@@ -144,7 +157,7 @@ echo.
 echo Build completed successfully (%BUILD_MODE%).
 echo Generated sources: %MODULE_ROOT%\generated\
 echo Build output:      %OUTPUT_DIR%
-if "%DO_COMPILE%"=="1" echo Source backup:     %BACKUP_DIR%\
+if "%DO_COMPILE%"=="1" echo Source backup:     !BACKUP_DIR!\
 if defined PUSHED popd
 pause
 exit /b 0
@@ -166,24 +179,24 @@ for /f "tokens=1-3 delims=-/: " %%A in ('echo %DATE%') do set "BACKUP_DATE=%%A%%
 for /f "tokens=1-3 delims=:. " %%A in ('echo %TIME%') do set "BACKUP_TIME=%%A%%B%%C"
 set "BACKUP_STAMP=%BACKUP_DATE%_%BACKUP_TIME%"
 set "BACKUP_FILE=%BACKUP_DIR%\%MODULE_NAME%_%BACKUP_STAMP%.py"
-copy /Y "%SOURCE_FILE%" "%BACKUP_FILE%" >nul
+copy /Y "!SOURCE_FILE!" "!BACKUP_FILE!" >nul
 if errorlevel 1 (
-    echo [RPC-BUILD-BACKUP] Failed to back up %SOURCE_FILE%.
+    echo [RPC-BUILD-BACKUP] Failed to back up !SOURCE_FILE!.
     exit /b 1
 )
-echo [%BUILD_MODE%] Backed up source to %BACKUP_FILE%
+echo [!BUILD_MODE!] Backed up source to !BACKUP_FILE!
 exit /b 0
 
 :configure_zig
 set "ZIG_COUNT=0"
 for /d %%D in ("%TOOLCHAIN_ROOT%\zig-*") do if exist "%%~fD\zig.exe" call :record_zig "%%~fD\zig.exe"
 if "%ZIG_COUNT%"=="0" (
-    echo No Zig compiler was found under %TOOLCHAIN_ROOT%\zig-*.
+    echo No Zig compiler was found under !TOOLCHAIN_ROOT!\zig-*.
     echo Expected a path such as toolchain\zig-x86_64-windows-version\zig.exe.
     exit /b 1
 )
 if not "%ZIG_COUNT%"=="1" (
-    echo Found %ZIG_COUNT% Zig compilers. Keep only one version under %TOOLCHAIN_ROOT%.
+    echo Found %ZIG_COUNT% Zig compilers. Keep only one version under !TOOLCHAIN_ROOT!.
     exit /b 1
 )
 for %%I in ("%ZIG_EXE%") do set "ZIG_DIR=%%~dpI"

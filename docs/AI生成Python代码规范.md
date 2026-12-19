@@ -1,6 +1,6 @@
 ﻿# AI 生成 Python 代码规范
 
-本规范用于在 `modules/` 下生成可被 Python-C# RPC Bridge 扫描、生成和调用的 Python 业务模块。
+本规范用于在生成示例 `examples/generation/` 下生成可被 Python-C# RPC Bridge 扫描、生成和调用的 Python 业务模块。
 
 ## 1. 顶层结构
 
@@ -188,7 +188,9 @@ class ValueProcessor:
 
 ```powershell
 uv run --locked python -m pytest -q
-uv run python -m python_csharp_rpc_bridge.build_tools.build --source-file modules\my_module.py --output-root modules\my_module
+uv run python -m python_csharp_rpc_bridge.build_tools.build --source-file examples\generation\my_module.py --output-root examples\generation\my_module
 ```
 
-使用 `modules\build.bat` 时，`refresh` 刷新 `generated` 与后端 Python 文件，`compile` 还会重新构建模块 DLL，`pack` 再用 Nuitka + Zig 打包 Python 后端及依赖。修改业务源码后必须重新生成，并部署同一次构建产出的 DLL 和后端。
+首次使用先运行根目录 `setup.ps1`（`powershell -ExecutionPolicy Bypass -File .\setup.ps1`）：它写入 `RPC_PROJECT_ROOT`，用 uv 安装 Python 依赖，并在安装 .NET SDK / Zig 前询问确认。
+
+使用 `examples\generation\build.bat` 时，`refresh` 刷新 `generated` 与后端 Python 文件，`compile` 还会重新构建模块 DLL，`pack` 再用 Nuitka + Zig 打包 Python 后端及依赖。`examples\generation\build.json` 的 `outputRoot` 必须是绝对路径，产物直接写入 `<outputRoot>\`；`compile`/`pack` 前会把选中的入口源码备份到 `examples\generation\bak\<module>_<yyyyMMdd_HHmmss>.py`。修改业务源码后必须重新生成，并部署同一次构建产出的 DLL 和后端。

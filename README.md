@@ -6,7 +6,7 @@
 
 ## 工作流程
 
-1. 在 `modules/` 编写 Python 模块，例如 `sample.py`。
+1. 在生成示例 `examples/generation/` 编写 Python 模块，例如 `sample.py`。
 2. 生成器检查函数和类接口，输出 Python RPC 服务端与 C# API。
 3. .NET 构建将通用桥接库和生成的 C# API 编译成 DLL。
 4. C# Runtime 启动 Python 后端，再转发函数、DTO 参数和类实例调用。
@@ -17,42 +17,56 @@ Python 代码不会被翻译成 C#；业务逻辑仍由 Python 进程执行。
 
 ### 环境
 
-- Python 3.14 或更高版本
+- Python 3.14 或更高版本（由 uv 管理）
 - [uv](https://docs.astral.sh/uv/)
-- .NET SDK 8，用于构建目标为 .NET Framework 4.8 的桥接库
+- .NET SDK 8 或更高版本，用于构建目标为 .NET Framework 4.8 的桥接库
 - `pack` 独立打包需要 Nuitka 和 Zig；`refresh`、`compile` 不需要 Zig
+
+### 初始化环境
+
+首次使用先运行环境初始化脚本（Windows PowerShell）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
+```
+
+脚本会写入用户级环境变量 `RPC_PROJECT_ROOT`，缺失时下载安装 uv，并由 uv 安装/同步 Python 依赖；.NET SDK 和 Zig 缺失时会先询问是否安装或下载，拒绝时给出官方下载链接。只检查当前环境、不做任何修改时加 `-CheckOnly`：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\setup.ps1 -CheckOnly
+```
 
 ### 构建示例
 
-在 Windows PowerShell 仓库根目录运行：
+在仓库根目录运行（设置 `RPC_PROJECT_ROOT` 后可在任意目录运行 `%RPC_PROJECT_ROOT%\examples\generation\build.bat`）：
 
 ```powershell
 uv sync --locked
 uv run --locked python -m pytest -q
-.\modules\build.bat
+.\examples\generation\build.bat
 ```
 
-脚本会列出 `modules/` 下的 Python 文件。选择 `sample.py` 后，再选择构建模式：
+`build.bat` 通过环境变量 `RPC_PROJECT_ROOT` 定位项目根（未设置时回退到相对自身位置的 `..\..`），模块与备份目录相对自身位置，产物目录直接取 `build.json` 的 `outputRoot`；设置 `RPC_PROJECT_ROOT` 后可在任意目录用 `%RPC_PROJECT_ROOT%\examples\generation\build.bat` 调用。脚本会列出 `examples/generation/` 顶层的 Python 文件。选择 `sample.py` 后，再选择构建模式：
 
 - **refresh**：刷新 `generated/` 内容，把生成的 Python 文件更新到输出目录，并删除旧的打包 EXE。不重新编译 DLL，也不打包。
 - **compile**：在 `refresh` 的基础上，用 .NET Framework 4.8 重新编译模块 DLL。
 - **pack**：在 `compile` 的基础上，通过 Nuitka + Zig 生成独立后端 EXE 并放入输出目录；需要在 `toolchain/zig-*` 下放置一个 Zig 发行目录。
 
-三种模式都会刷新 `generated/`。本地构建输出目录由 `modules/build.json` 的 `outputRoot` 决定，脚本固定追加 `out/net48`。`outputRoot` 必须是绝对路径，例如：
+三种模式都会刷新 `generated/`。本地构建输出目录由 `examples/generation/build.json` 的 `outputRoot` 直接决定（不再追加子目录）。`outputRoot` 必须是绝对路径；当前仓库配置为 `E:/personal/xqk/rpc-build`，换机器时改成本机目录即可。例如：
 
 ```json
 {
-  "outputRoot": "D:/rpc-build"
+  "outputRoot": "E:/personal/xqk/rpc-build"
 }
 ```
 
 对应输出目录为：
 
 ```text
-D:/rpc-build/out/net48
+E:/personal/xqk/rpc-build
 ```
 
-`compile` 和 `pack` 会在执行前把当前选中的 Python 入口文件备份到 `modules/bak/`，文件名格式为 `<module>_<yyyyMMdd_HHmmss>.py`。`refresh` 产出的 Python 脚本后端运行时需要 Python 解释器；默认使用 PATH 中的 `python`，也可通过 `PYF_PYTHON` 指定解释器。
+`compile` 和 `pack` 会在执行前把当前选中的 Python 入口文件备份到 `examples/generation/bak/`，文件名格式为 `<module>_<yyyyMMdd_HHmmss>.py`。`refresh` 产出的 Python 脚本后端运行时需要 Python 解释器：优先用 `PYF_PYTHON`；未设置时若 `RPC_PROJECT_ROOT` 已设置且 `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe` 存在则用它；否则回退到 PATH 中的 `python`。
 
 详细的 Zig 放置要求见[工具链说明](./toolchain/README.md)。
 
@@ -61,14 +75,17 @@ D:/rpc-build/out/net48
 以 `sample.py` 为例，构建后目录如下：
 
 ```text
-modules/
-├── sample.py
+examples/generation/
+├── build.bat / build.json     交互式构建入口与输出根配置
+├── modules/                   本地依赖包（__init__.py、_arithmetic.py）
+├── sample.py                  示例业务模块
+├── bak/                       compile/pack 前的 Python 源码备份
 └── sample/
-    ├── generated/
-    │   ├── python/             元数据、RPC 服务端和业务源码副本
-    │   └── csharp/             Runtime、函数门面、DTO 和类代理
-    ├── bak/                   compile/pack 前的 Python 源码备份
-└── <outputRoot>/out/net48/  sample.dll、Python 后端及运行依赖
+    └── generated/
+        ├── python/             元数据、RPC 服务端、业务源码和本地依赖副本
+        └── csharp/             Runtime、函数门面、DTO 和类代理
+
+<outputRoot>/                   sample.dll、Python 后端及运行依赖
 ```
 
 DLL 和后端使用 Python 文件基名命名：`sample.py` 对应 `sample.dll`、`sample_rpc_server.py` 和 `sample_rpc.exe`。`generated/` 中的文件由工具生成，不要手工编辑。修改 Python 源码后重新构建，并部署同一次构建生成的 DLL 和后端。
@@ -118,19 +135,21 @@ finally
 ```text
 src/python_csharp_rpc_bridge/  Python 扫描器与生成器
 src/csharp/                   C# RPC 桥接库
-modules/                      Python 业务模块、生成文件和构建产物
-examples/csharp/              可选 C# 调用示例源码
+setup.ps1                     环境检查与依赖安装脚本
+examples/generation/          生成示例：Python 模块、构建入口和生成物
+examples/csharp/              C# 调用示例源码
 tests/                        自动化测试
 toolchain/                    本地 Zig 工具链目录
-doc/                          项目介绍与需求说明
+docs/                         项目介绍、需求说明、AI 规范
 docs/adr/                     架构决策记录
 GLOSSARY.md                   项目术语表
 ```
 
 ## 其他文档
 
-- [项目介绍](./doc/项目介绍.md)：架构、模块接入、运行时和手动构建说明。
-- [需求说明](./doc/需求说明.md)：功能范围、接口约束和验收标准。
-- [AI 生成 Python 代码规范](./doc/AI生成Python代码规范.md)：规范 AI 生成的业务模块结构、注解和限制。
+- [项目介绍](./docs/项目介绍.md)：架构、模块接入、运行时和手动构建说明。
+- [需求说明](./docs/需求说明.md)：功能范围、接口约束和验收标准。
+- [AI 生成 Python 代码规范](./docs/AI生成Python代码规范.md)：规范 AI 生成的业务模块结构、注解和限制。
+- [ADR 0001：DTO 与有状态代理](./docs/adr/0001-dto-by-value-vs-stateful-proxy.md)：DTO、datetime、二维数组与移除 dict 的决策记录。
 - [Zig 工具链](./toolchain/README.md)：`pack` 打包所需的 Zig 配置。
 

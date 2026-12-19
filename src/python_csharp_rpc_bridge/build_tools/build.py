@@ -12,8 +12,8 @@ from .rpc_gen import gen_rpc_server
 from .scanner import scan_module
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_SAMPLE_ROOT = ROOT / "modules" / "sample"
-DEFAULT_BUSINESS = ROOT / "modules" / "sample.py"
+DEFAULT_SAMPLE_ROOT = ROOT / "examples" / "generation" / "sample"
+DEFAULT_BUSINESS = ROOT / "examples" / "generation" / "sample.py"
 CSHARP_GENERATED = DEFAULT_SAMPLE_ROOT / "generated" / "csharp"
 MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 

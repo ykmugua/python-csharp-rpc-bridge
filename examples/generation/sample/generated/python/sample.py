@@ -1,6 +1,6 @@
 from datetime import datetime
 
-import modules.model1 as model1
+from modules import _arithmetic
 
 
 def show_chart(values: list[float], kind: str = "line", title: str = "Chart") -> None:
@@ -30,7 +30,7 @@ def show_chart(values: list[float], kind: str = "line", title: str = "Chart") ->
 
 def add(a: int, b: int) -> int:
     """Return the sum of two integers."""
-    return model1.add(a, b)
+    return _arithmetic.add(a, b)
 
 
 def delete_item(values: list[int], index: int) -> list[int]:

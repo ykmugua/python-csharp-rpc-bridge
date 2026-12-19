@@ -1,4 +1,4 @@
-""" 模块1 """
+"""Local arithmetic helpers for the generation example."""
 
 
 def add(a: int, b: int) -> int:

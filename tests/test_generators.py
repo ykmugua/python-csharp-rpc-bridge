@@ -8,7 +8,7 @@ from python_csharp_rpc_bridge.build_tools.scanner import scan_module
 
 
 def test_generated_rpc_and_facade_cover_the_sample(tmp_path):
-    business = Path("modules/sample.py")
+    business = Path("examples/generation/sample.py")
     scanned = scan_module(business)
     rpc_path = gen_rpc_server(scanned, business, tmp_path / "out")
     meta = {
@@ -22,20 +22,27 @@ def test_generated_rpc_and_facade_cover_the_sample(tmp_path):
     generated_dir = tmp_path / "generated"
     gen_csharp(meta, generated_dir)
     assert rpc_path.is_file()
+    assert (tmp_path / "out" / "modules" / "_arithmetic.py").is_file()
     functions = (generated_dir / "SampleFunctions.cs").read_text(encoding="utf-8")
     assert "public static int Add_pyf(int a, int b)" in functions
     assert "public static int[][] Echo_int_matrix_pyf(int[][] values)" in functions
     assert "public static Class_a Fun_b_pyf(string a, int b)" in functions
     assert "public static int Fun_c_pyf(Class_b a)" in functions
     dto_a = (generated_dir / "Class_a.cs").read_text(encoding="utf-8")
+    assert "using System.Text.Json.Serialization;" in dto_a
     assert "public sealed class Class_a" in dto_a
+    assert '[JsonPropertyName("data_1")]' in dto_a
+    assert '[JsonPropertyName("data_3")]' in dto_a
     assert "public DateTime Data_3 { get; set; }" in dto_a
+    dto_b = (generated_dir / "Class_b.cs").read_text(encoding="utf-8")
+    assert '[JsonPropertyName("data_1")]' in dto_b
+    assert '[JsonPropertyName("data_2")]' in dto_b
     processor = (generated_dir / "TextProcessor.cs").read_text(encoding="utf-8")
     assert "public sealed class TextProcessor : IDisposable" in processor
 
 
 def test_build_module_writes_python_and_csharp_outputs(tmp_path):
-    build_module("sample", Path("modules/sample.py"), tmp_path / "py", tmp_path / "cs")
+    build_module("sample", Path("examples/generation/sample.py"), tmp_path / "py", tmp_path / "cs")
     assert (tmp_path / "py" / "sample_rpc_server.py").is_file()
     assert (tmp_path / "cs" / "SampleFunctions.cs").is_file()
 

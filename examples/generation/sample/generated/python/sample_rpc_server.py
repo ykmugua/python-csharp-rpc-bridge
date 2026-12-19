@@ -1,4 +1,4 @@
-﻿"""Generated single-threaded framed-JSON RPC server; do not edit."""
+"""Generated single-threaded framed-JSON RPC server; do not edit."""
 import json
 import struct
 import sys

@@ -102,3 +102,78 @@ def test_generated_rpc_server_round_trips_dto_and_datetime(tmp_path):
         process.wait(timeout=5)
 
 
+
+
+def test_generated_rpc_server_emits_business_log_with_request_context(tmp_path):
+    business = tmp_path / "logged.py"
+    business.write_text(
+        "from python_csharp_rpc_bridge import log_info\n\n"
+        "def run(value: int) -> int:\n"
+        "    log_info('inside business', value=value)\n"
+        "    return value + 1\n",
+        encoding="utf-8",
+    )
+    server = gen_rpc_server(scan_module(business), business, tmp_path / "backend")
+    request = {"id": 17, "method": "run", "params": {"value": 5}}
+    payload = json.dumps(request).encode("utf-8")
+    frame = struct.pack("<I", len(payload)) + payload
+    result = subprocess.run(
+        [sys.executable, str(server)],
+        input=frame,
+        capture_output=True,
+        timeout=10,
+    )
+    header = result.stdout[:4]
+    length = struct.unpack("<I", header)[0]
+    response = json.loads(result.stdout[4 : 4 + length])
+    assert response["result"] == 6
+    stderr_lines = [json.loads(line) for line in result.stderr.decode("utf-8").splitlines() if line.strip().startswith("{")]
+    business_lines = [line for line in stderr_lines if line.get("event") == "business_log"]
+    assert business_lines
+    record = business_lines[0]
+    assert record["source"] == "business"
+    assert record["module"] == "logged"
+    assert record["request_id"] == 17
+    assert record["method"] == "run"
+    assert record["message"] == "inside business"
+    assert record["fields"] == {"value": 5}
+
+
+def test_generated_rpc_server_round_trips_ref_and_out(tmp_path):
+    business = tmp_path / "refs.py"
+    business.write_text(
+        "from python_csharp_rpc_bridge import Ref, Out\n\n"
+        "def swap(a: Ref[int], b: Ref[int]) -> None:\n"
+        "    temp = a.value\n"
+        "    a.value = b.value\n"
+        "    b.value = temp\n\n"
+        "def try_parse(text: str, result: Out[int]) -> bool:\n"
+        "    try:\n"
+        "        result.value = int(text)\n"
+        "        return True\n"
+        "    except ValueError:\n"
+        "        result.value = 0\n"
+        "        return False\n\n"
+        "def missing_out(value: Out[int]) -> bool:\n"
+        "    return True\n",
+        encoding="utf-8",
+    )
+    process = _start(business)
+    try:
+        swapped = _send(process, {"id": 1, "method": "swap", "params": {"a": 1, "b": 2}})
+        assert swapped["result"] is None
+        assert swapped["outputs"] == {"a": 2, "b": 1}
+
+        parsed = _send(process, {"id": 2, "method": "try_parse", "params": {"text": "42"}})
+        assert parsed["result"] is True
+        assert parsed["outputs"] == {"result": 42}
+
+        failed = _send(process, {"id": 3, "method": "try_parse", "params": {"text": "bad"}})
+        assert failed["result"] is False
+        assert failed["outputs"] == {"result": 0}
+
+        missing = _send(process, {"id": 4, "method": "missing_out", "params": {}})
+        assert missing["error"]["type"] == "OutputNotAssigned"
+    finally:
+        process.terminate()
+        process.wait(timeout=5)

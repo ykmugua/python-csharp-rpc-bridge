@@ -1,4 +1,4 @@
-﻿# AI 生成 Python 代码规范
+# AI 生成 Python 代码规范
 
 本规范用于在生成示例 `examples/generation/` 下生成可被 Python-C# RPC Bridge 扫描、生成和调用的 Python 业务模块。
 
@@ -193,4 +193,59 @@ uv run python -m python_csharp_rpc_bridge.build_tools.build --source-file exampl
 
 首次使用先运行根目录 `setup.ps1`（`powershell -ExecutionPolicy Bypass -File .\setup.ps1`）：它写入 `RPC_PROJECT_ROOT`，用 uv 安装 Python 依赖，并在安装 .NET SDK / Zig 前询问确认。
 
-使用 `examples\generation\build.bat` 时，`refresh` 刷新 `generated` 与后端 Python 文件，`compile` 还会重新构建模块 DLL，`pack` 再用 Nuitka + Zig 打包 Python 后端及依赖。`examples\generation\build.json` 的 `outputRoot` 必须是绝对路径，产物直接写入 `<outputRoot>\`；`compile`/`pack` 前会把选中的入口源码备份到 `examples\generation\bak\<module>_<yyyyMMdd_HHmmss>.py`。修改业务源码后必须重新生成，并部署同一次构建产出的 DLL 和后端。
+使用 `examples\generation\build.bat` 时，`refresh` 刷新 `generated` 与后端 Python 文件，`compile` 还会重新构建模块 DLL，`pack` 再用 Nuitka + Zig 打包 Python 后端及依赖。`examples\generation\build.json` 的 `outputRoot` 必须是绝对路径，产物直接写入 `<outputRoot>\`；`compile`/`pack` 前会把选中的入口源码备份到 `examples\generation\bak\<module>_<yyyyMMdd_HHmmss>.py`。修改业务源码后必须重新生成，并部署同一次构建产出的 DLL 和后端。构建输出同时写入 `logs/build/<yyyy-MM-dd>/build_<module>_<HH_mm_ss>.log`（每次构建独立文件，同秒冲突追加 `_1`/`_2`）。
+
+## 10. 业务日志
+
+业务 Python 方法可以显式写日志：
+
+```python
+from python_csharp_rpc_bridge import log_info, log_warn, log_error
+
+def process(value: int) -> int:
+    log_info("start process", value=value)
+    if value < 0:
+        log_warn("negative value", value=value)
+    return value
+```
+
+- 可用函数：`log_debug`、`log_info`、`log_warn`、`log_error`。
+- 日志写入 stderr 的结构化 JSON Lines，并由 C# 桥接库捕获到当前 runtime 启动对应的 `logs/runtime/<yyyy-MM-dd>/runtime_<module>_<HH_mm_ss>.log`。
+- 自动附带当前 `request_id`、`method` 和 `module`；调用方显式传入的 `fields` 会记录在 `fields` 中。
+- 不要用 `print` 或写 stdout；stdout 是 RPC 协议通道。
+- 不要自动记录完整请求参数和返回值；`PYF_LOG_LEVEL` 默认 `INFO`，可用 `DEBUG`、`INFO`、`WARN`、`ERROR`。
+
+## 11. Ref / Out 参数
+
+需要模拟 C# `ref` / `out` 时使用包导出的包装类型：
+
+```python
+from python_csharp_rpc_bridge import Ref, Out
+
+
+def swap(a: Ref[int], b: Ref[int]) -> None:
+    temp = a.value
+    a.value = b.value
+    b.value = temp
+
+
+def try_parse(text: str, result: Out[int]) -> bool:
+    try:
+        result.value = int(text)
+        return True
+    except ValueError:
+        result.value = 0
+        return False
+```
+
+规则：
+
+- `Ref[T]` 映射 C# `ref T`；`Out[T]` 映射 C# `out T`；
+- 仅允许用于函数和实例方法的参数，不允许用于返回值、构造函数或 DTO 字段；
+- 包装内复用当前类型约束：基础标量、`datetime`、一维/二维标量或 datetime 数组、DTO；
+- 禁止 `Ref[Out[T]]`、`Out[Ref[T]]`、`Ref[None]`、`Ref[dict[...]]`、`Out[list[Class_a]]`；
+- `Ref` / `Out` 参数不能有默认值；
+- `Out` 在正常返回前必须通过 `.value` 赋值，否则服务端返回 `OutputNotAssigned`；
+- 失败时 C# 不修改 `ref` 参数；只有成功 RPC 且全部输出解码成功后才原子回写；
+- DTO/数组按值复制，不保留对象身份。
+

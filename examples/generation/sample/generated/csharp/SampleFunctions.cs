@@ -33,5 +33,17 @@ namespace ModulePlatform
         /// </summary>
         public static double Random_num_pyf() =>
             SampleRuntime.Client.Invoke<double>("random_num", new JsonObject());
+
+        /// <summary>
+        /// Calls the corresponding Python business function.
+        /// </summary>
+        public static bool Random_num_out_pyf(ref double data)
+        {
+            var __pyf_response = SampleRuntime.Client.InvokeWithOutputs("random_num_out", new JsonObject { ["data"] = JsonValue.Create(data) });
+            var __pyf_output_0 = __pyf_response.GetOutput<double>("data");
+            var __pyf_return = __pyf_response.GetResult<bool>("random_num_out");
+            data = __pyf_output_0;
+            return __pyf_return;
+        }
     }
 }

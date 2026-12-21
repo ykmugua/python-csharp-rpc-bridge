@@ -77,6 +77,18 @@ def _annotation_leaf_type(annotation: str) -> str:
     return annotation
 
 
+def _is_ref_out_node(node: ast.expr | None) -> bool:
+    return (
+        isinstance(node, ast.Subscript)
+        and isinstance(node.value, ast.Name)
+        and node.value.id in {"Ref", "Out"}
+    )
+
+
+def _contains_ref_out(node: ast.expr | None) -> bool:
+    return node is not None and any(_is_ref_out_node(child) for child in ast.walk(node))
+
+
 def _check_ann(ann: str | None, where: str, dto_names: set[str] | None = None) -> str:
     if ann is None:
         raise ScanError(f"{where}: missing type annotation")
@@ -86,6 +98,11 @@ def _check_ann(ann: str | None, where: str, dto_names: set[str] | None = None) -
         node = ast.parse(ann, mode="eval").body
     except SyntaxError:
         node = None
+    if _is_ref_out_node(node):
+        raise ScanError(
+            f"[RPC-SCAN-REF-LOCATION] {where}: Ref/Out annotations are only allowed "
+            "on function or method parameters"
+        )
     if ann == "dict" or (
         isinstance(node, ast.Subscript)
         and isinstance(node.value, ast.Name)
@@ -114,6 +131,37 @@ def _check_ann(ann: str | None, where: str, dto_names: set[str] | None = None) -
         return ann
     allowed = f"{sorted(ALLOWED)}, list[<scalar>], list[list[<scalar>]], or a DTO class name"
     raise ScanError(f"[RPC-SCAN-TYPE] {where}: unsupported annotation {ann!r}; allowed: {allowed}")
+
+
+def _check_param_ann(
+    ann: str | None,
+    where: str,
+    dto_names: set[str] | None = None,
+    *,
+    allow_ref_out: bool = False,
+) -> tuple[str, str]:
+    if ann is None:
+        raise ScanError(f"{where}: missing type annotation")
+    try:
+        node = ast.parse(ann, mode="eval").body
+    except SyntaxError:
+        node = None
+    if not _is_ref_out_node(node):
+        return "in", _check_ann(ann, where, dto_names)
+    if not allow_ref_out:
+        raise ScanError(
+            f"[RPC-SCAN-REF-LOCATION] {where}: Ref/Out annotations are only allowed "
+            "on function or method parameters"
+        )
+    direction = "ref" if node.value.id == "Ref" else "out"
+    inner_node = node.slice
+    if _contains_ref_out(inner_node):
+        raise ScanError(f"[RPC-SCAN-REF-NESTED] {where}: nested Ref/Out annotations are not supported")
+    inner = _ann_to_str(inner_node)
+    if inner == "None":
+        raise ScanError(f"[RPC-SCAN-REF-TYPE] {where}: {direction} parameters cannot use None")
+    checked = _check_ann(inner, where, dto_names)
+    return direction, checked
 
 
 def _collect_raw_fields(init: ast.FunctionDef, class_name: str) -> list[dict[str, Any]]:
@@ -163,6 +211,7 @@ def _check_func(
     *,
     is_init: bool = False,
     dto_names: set[str] | None = None,
+    allow_ref_out: bool = False,
 ) -> dict[str, Any]:
     where = f"{cls + '.' if cls else ''}{fn.name}"
     _check_name(fn.name, where)
@@ -210,16 +259,30 @@ def _check_func(
         raise ScanError(f"{where}: self/cls parameters are only valid on instance methods")
 
     all_args = args + list(fn.args.kwonlyargs)
-    defaults = [None] * (len(args) - len(fn.args.defaults)) + list(fn.args.defaults)
+    positional_default_start = len(args) - len(fn.args.defaults)
+    defaults = [None] * positional_default_start + list(fn.args.defaults)
     defaults += list(fn.args.kw_defaults)
     params = []
-    for arg, default in zip(all_args, defaults, strict=True):
+    for index, (arg, default) in enumerate(zip(all_args, defaults, strict=True)):
         _check_name(arg.arg, f"{where}.{arg.arg}")
-        ann = _check_ann(_ann_to_str(arg.annotation), f"{where}.{arg.arg}", dto_names)
-        has_default = default is not None
+        direction, ann = _check_param_ann(
+            _ann_to_str(arg.annotation),
+            f"{where}.{arg.arg}",
+            dto_names,
+            allow_ref_out=allow_ref_out,
+        )
+        if index < len(args):
+            has_default = index >= positional_default_start
+        else:
+            has_default = fn.args.kw_defaults[index - len(args)] is not None
+        if direction in {"ref", "out"} and has_default:
+            raise ScanError(
+                f"[RPC-SCAN-REF-DEFAULT] {where}.{arg.arg}: {direction} parameters cannot have defaults"
+            )
         params.append({
             "name": arg.arg,
             "annotation": ann,
+            "direction": direction,
             "has_default": has_default,
             "default": _literal_default(default, f"{where}.{arg.arg}") if has_default else None,
         })
@@ -360,7 +423,10 @@ def scan_module(business_py: Path) -> dict[str, Any]:
             }
             for field in raw["fields"]
         ]
-        methods = [_check_func(method, cls_name, dto_names=dto_names) for method in raw["methods"]]
+        methods = [
+            _check_func(method, cls_name, dto_names=dto_names, allow_ref_out=True)
+            for method in raw["methods"]
+        ]
         if cls_name not in dto_names:
             for param in init_params:
                 if param["annotation"] not in BASE_TYPES:
@@ -379,7 +445,7 @@ def scan_module(business_py: Path) -> dict[str, Any]:
 
     functions = []
     for node in function_nodes:
-        checked = _check_func(node, None, dto_names=dto_names)
+        checked = _check_func(node, None, dto_names=dto_names, allow_ref_out=True)
         for param in checked["params"]:
             _validate_dto_usage(param["annotation"], f"{checked['name']}.{param['name']}", dto_names, class_map)
         _validate_dto_usage(checked["return_annotation"], f"{checked['name']} return value", dto_names, class_map)

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import html
 import json
@@ -69,10 +69,23 @@ def _is_typed_collection(annotation: str) -> bool:
     return annotation.startswith("list[")
 
 
+def _direction(param: dict) -> str:
+    return param.get("direction", "in")
+
+
+def _has_output_params(params: list[dict]) -> bool:
+    return any(_direction(param) in {"ref", "out"} for param in params)
+
+
 def _strong_sig(params: list[dict], dto_names: set[str] | None = None) -> str:
-    return ", ".join(
-        f"{_cs_type(param['annotation'], dto_names)} {_cs_id(param['name'])}" for param in params
-    )
+    declarations = []
+    for param in params:
+        direction = _direction(param)
+        prefix = "ref " if direction == "ref" else "out " if direction == "out" else ""
+        declarations.append(
+            f"{prefix}{_cs_type(param['annotation'], dto_names)} {_cs_id(param['name'])}"
+        )
+    return ", ".join(declarations)
 
 
 def _json_expr(expression: str, annotation: str, dto_names: set[str] | None = None) -> str:
@@ -91,6 +104,7 @@ def _json_args_expr(params: list[dict], dto_names: set[str] | None = None) -> st
     pairs = ", ".join(
         f"[{json.dumps(param['name'])}] = {_json_expr(_cs_id(param['name']), param['annotation'], dto_names)}"
         for param in params
+        if _direction(param) != "out"
     )
     return f"new JsonObject {{ {pairs} }}" if pairs else "new JsonObject()"
 
@@ -137,7 +151,34 @@ def _gen_methods(
             invoke_args += f", {target_id}"
         signature = _strong_sig(method["params"], dto_names)
         args = _json_args_expr(method["params"], dto_names)
-        if ret_type == "void":
+        if _has_output_params(method["params"]):
+            output_invocation = f"{runtime_class}.Client.InvokeWithOutputs"
+            if class_name is None:
+                output_args = f"{invoke_args}, {args}"
+            else:
+                output_args = f"{_rpc_string(rpc_name)}, {args}, instanceId: {target_id}"
+            output_params = [p for p in method["params"] if _direction(p) in {"ref", "out"}]
+            lines = [
+                f"{_xml_summary(method['doc'])}",
+                f"        public {static_modifier}{ret_type} {cs_name}({signature})",
+                "        {",
+                f"            var __pyf_response = {output_invocation}({output_args});",
+            ]
+            for index, param in enumerate(output_params):
+                cs_type = _cs_type(param["annotation"], dto_names)
+                lines.append(
+                    f"            var __pyf_output_{index} = __pyf_response.GetOutput<{cs_type}>"
+                    f"({json.dumps(param['name'])});"
+                )
+            if ret_type != "void":
+                lines.append(f"            var __pyf_return = __pyf_response.GetResult<{ret_type}>({json.dumps(rpc_name)});")
+            for index, param in enumerate(output_params):
+                lines.append(f"            {_cs_id(param['name'])} = __pyf_output_{index};")
+            if ret_type != "void":
+                lines.append("            return __pyf_return;")
+            lines.append("        }")
+            chunks.append("\n".join(lines))
+        elif ret_type == "void":
             chunks.append(
                 f"{_xml_summary(method['doc'])}\n"
                 f"        public {static_modifier}void {cs_name}({signature}) =>\n"

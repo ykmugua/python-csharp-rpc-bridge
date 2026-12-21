@@ -104,3 +104,70 @@ def test_meta_timestamp_is_reproducible_with_source_date_epoch(tmp_path, monkeyp
     first = write_meta("sample", "sample_rpc.exe", scanned, tmp_path / "first")
     second = write_meta("sample", "sample_rpc.exe", scanned, tmp_path / "second")
     assert first["built_at"] == "1970-01-01T00:00:00+00:00"
+
+
+def test_scan_records_ref_out_directions_and_supported_inner_types(tmp_path):
+    business = tmp_path / "refs.py"
+    business.write_text(
+        "from datetime import datetime\n"
+        "from python_csharp_rpc_bridge import Ref, Out\n\n"
+        "class Point:\n"
+        "    def __init__(self, x: int) -> None:\n"
+        "        self.x: int = x\n\n"
+        "def mutate(a: Ref[int], b: Out[datetime], c: Ref[list[int]], "
+        "d: Out[list[list[float]]], e: Ref[Point]) -> bool:\n"
+        "    return True\n",
+        encoding="utf-8",
+    )
+    params = scan_module(business)["functions"][0]["params"]
+    assert [(p["name"], p["annotation"], p["direction"]) for p in params] == [
+        ("a", "int", "ref"),
+        ("b", "datetime", "out"),
+        ("c", "list[int]", "ref"),
+        ("d", "list[list[float]]", "out"),
+        ("e", "Point", "ref"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "source, code",
+    [
+        (
+            "from python_csharp_rpc_bridge import Ref, Out\n"
+            "def f(value: Ref[Out[int]]) -> int:\n    return 0\n",
+            "RPC-SCAN-REF-NESTED",
+        ),
+        (
+            "from python_csharp_rpc_bridge import Ref\n"
+            "def f(value: Ref[None]) -> int:\n    return 0\n",
+            "RPC-SCAN-REF-TYPE",
+        ),
+        (
+            "from python_csharp_rpc_bridge import Ref\n"
+            "def f(value: Ref[int] = 1) -> int:\n    return 0\n",
+            "RPC-SCAN-REF-DEFAULT",
+        ),
+        (
+            "from python_csharp_rpc_bridge import Ref\n"
+            "def f(value: Ref[dict[str, int]]) -> int:\n    return 0\n",
+            "RPC-SCAN-TYPE-DICT",
+        ),
+        (
+            "from python_csharp_rpc_bridge import Ref\n"
+            "def f() -> Ref[int]:\n    return None\n",
+            "RPC-SCAN-REF-LOCATION",
+        ),
+        (
+            "from python_csharp_rpc_bridge import Ref\n"
+            "class Bad:\n"
+            "    def __init__(self, value: Ref[int]) -> None:\n"
+            "        self.value: int = 0\n",
+            "RPC-SCAN-REF-LOCATION",
+        ),
+    ],
+)
+def test_scan_rejects_invalid_ref_out_forms(tmp_path, source, code):
+    business = tmp_path / "bad_refs.py"
+    business.write_text(source, encoding="utf-8")
+    with pytest.raises(ScanError, match=code):
+        scan_module(business)

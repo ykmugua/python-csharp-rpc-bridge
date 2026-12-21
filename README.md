@@ -1,4 +1,4 @@
-﻿# Python-C# RPC Bridge
+# Python-C# RPC Bridge
 
 将 Python 业务模块接入 C# 应用。构建工具扫描 Python 接口，生成 RPC 服务端、接口元数据和 C# 调用 API；C# 桥接库启动独立 Python 进程，通过长度前缀 JSON 请求调用业务代码。
 
@@ -66,7 +66,7 @@ uv run --locked python -m pytest -q
 E:/personal/xqk/rpc-build
 ```
 
-`compile` 和 `pack` 会在执行前把当前选中的 Python 入口文件备份到 `examples/generation/bak/`，文件名格式为 `<module>_<yyyyMMdd_HHmmss>.py`。`refresh` 产出的 Python 脚本后端运行时需要 Python 解释器：优先用 `PYF_PYTHON`；未设置时若 `RPC_PROJECT_ROOT` 已设置且 `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe` 存在则用它；否则回退到 PATH 中的 `python`。
+`compile` 和 `pack` 会在执行前把当前选中的 Python 入口文件备份到 `examples/generation/bak/`，文件名格式为 `<module>_<yyyyMMdd_HHmmss>.py`。每次构建还会把完整控制台输出同步写入 `logs/build/<yyyy-MM-dd>/build_<module>_<HH_mm_ss>.log`（每次构建一个新文件；tee 行为），控制台仍实时显示。`refresh` 产出的 Python 脚本后端运行时需要 Python 解释器：优先用 `PYF_PYTHON`；未设置时若 `RPC_PROJECT_ROOT` 已设置且 `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe` 存在则用它；否则回退到 PATH 中的 `python`。
 
 详细的 Zig 放置要求见[工具链说明](./toolchain/README.md)。
 
@@ -118,6 +118,78 @@ finally
 
 可运行的完整调用示例见 [examples/csharp/Program.cs](./examples/csharp/Program.cs)。一键构建只生成模块 DLL 和后端，不会编译该可选示例程序。
 
+## ref / out 参数
+
+C# 的 `ref` / `out` 通过跨进程值语义模拟，不共享内存引用。Python 业务函数用 `Ref[T]` / `Out[T]` 声明：
+
+```python
+from python_csharp_rpc_bridge import Ref, Out
+
+def swap(a: Ref[int], b: Ref[int]) -> None:
+    temp = a.value
+    a.value = b.value
+    b.value = temp
+
+def try_parse(text: str, result: Out[int]) -> bool:
+    try:
+        result.value = int(text)
+        return True
+    except ValueError:
+        result.value = 0
+        return False
+```
+
+生成的 C# 方法：
+
+```csharp
+public static void Swap_pyf(ref int a, ref int b);
+public static bool Try_parse_pyf(string text, out int result);
+```
+
+规则：
+
+- 包装内支持当前类型：标量、`datetime`、一维/二维标量或 datetime 数组、DTO；
+- 不支持 `dict`、`None`、嵌套 `Ref[Out[T]]`、DTO 数组；
+- `Ref` / `Out` 参数不能有默认值，不能用于构造函数、DTO 字段或返回值；
+- 带 `ref/out` 的响应增加顶层 `outputs`，普通方法保持原响应格式；
+- Python 正常返回前必须给 `Out.value` 赋值，否则返回 `OutputNotAssigned`；
+- 只有成功响应且全部输出解码成功后才回写 `ref/out`，异常、超时或解码失败不会修改调用方 `ref` 值；
+- DTO 和数组按值复制并替换 C# 变量，不保留对象身份或别名。
+
+## 日志
+
+所有日志统一放在项目根目录的 `logs/` 下，并分 `build/` 与 `runtime/`，各自按本地日期分文件夹（可用 `PYF_LOG_DIR` 覆盖日志根目录）。历史日期目录不会自动清理：
+
+```text
+logs/
+├── build/
+│   └── 2026-12-22/
+│       └── build_sample_14_25_30.log
+└── runtime/
+    └── 2026-12-22/
+        └── runtime_sample_14_25_31.log
+```
+
+- **编译阶段日志**：`build_<module>_<HH_mm_ss>.log`，每次 `build.bat` 构建（`refresh` / `compile` / `pack`，选择源文件之后）生成一个新文件，完整记录构建信息并 tee 到控制台。
+- **运行阶段日志**：`runtime_<module>_<HH_mm_ss>.log`，每次 C# `StdioRpcClient.Start()` 启动尝试生成一个新文件（包括 `Restart`、超时自动重启、启动失败或 breaker 阻止启动），采用 JSON Lines，只记录重要生命周期事件、严重 RPC 错误和业务显式写入的日志。
+- 同一秒内如果文件名已存在，追加 `_1`、`_2` 等后缀，不覆盖已有日志；源文件选择前的项目根/配置错误只显示控制台。
+
+`PYF_LOG_LEVEL` 控制运行日志级别，默认 `INFO`，可用 `DEBUG`、`INFO`、`WARN`、`ERROR`。C# 桥接库负责写入 runtime 日志并捕获 Python stderr 中的结构化业务日志；不会污染 RPC 协议 stdout。
+
+Python 业务函数可以直接调用日志模块：
+
+```python
+from python_csharp_rpc_bridge import log_info, log_warn, log_error
+
+def process(value: int) -> int:
+    log_info("start process", value=value)
+    if value < 0:
+        log_warn("negative value", value=value)
+    return value
+```
+
+业务记录会自动附带当前 `request_id`、`method` 和 `module`，消息与显式传入的 `fields` 会以 JSON Lines 写出，并由 C# 端捕获进入 `runtime_<module>_<HH_mm_ss>.log`。
+
 ## 运行时配置
 
 生成的 `<模块名>Runtime` 默认按 30 秒超时、超时不自动重启、3 次/60 秒熔断运行。不调用 `Configure` 时按默认值；默认值统一在 `src\csharp\ModulePlatform.PyfRpc\RpcDefaults.cs` 的 `RpcDefaults` 常量里定义（生成 Runtime、`StdioRpcClient`、`BackendLocator` 共用）。需要特殊配置时在 `Start()` 之前（或 `Stop()` 之后）调用一次：
@@ -141,10 +213,11 @@ SampleRuntime.Configure(
 - 数组支持 `list[T]` 与 `list[list[T]]`，其中 `T` 只能是基础标量或 `datetime`；三维及以上数组会在构建时报错。
 - DTO 是无实例方法、字段全部显式注解且 `__init__` 参数与字段一一对应的普通类。DTO 最多嵌套三层，循环引用和超过三层的嵌套会在构建时报错。
 - 有状态代理类通过 `instance_id` 调用实例方法；其构造参数仅支持基础标量。
+- 函数和实例方法参数可使用 `Ref[T]` / `Out[T]` 模拟 C# `ref/out`；内部类型沿用当前受支持类型，不能嵌套、不能带默认值，不能用于构造函数或 DTO 字段。
 - `dict`、`dict[str, int]`、`list[dict[str, int]]`、`dict[str, list[float]]` 等字典注解已移除，会报 `RPC-SCAN-TYPE-DICT`。需要动态 JSON 时写 `str` 并在 Python 函数内部解析。
 - 不支持装饰器、继承、元类、异步函数、仅位置参数、变长参数、模块级赋值和类变量等结构。
 
-生成期错误使用统一错误码，例如 `RPC-SCAN-TYPE-DICT`、`RPC-SCAN-ARRAY-RANK`、`RPC-SCAN-DTO-DEPTH`、`RPC-SCAN-DTO-CYCLE` 和 `RPC-SCAN-DTO-ARRAY`。
+生成期错误使用统一错误码，例如 `RPC-SCAN-TYPE-DICT`、`RPC-SCAN-ARRAY-RANK`、`RPC-SCAN-DTO-DEPTH`、`RPC-SCAN-DTO-CYCLE`、`RPC-SCAN-DTO-ARRAY`、`RPC-SCAN-REF-NESTED`、`RPC-SCAN-REF-DEFAULT` 和 `RPC-SCAN-REF-LOCATION`。
 
 ## 目录
 
@@ -159,6 +232,7 @@ toolchain/                    本地 Zig 工具链目录
 docs/                         项目介绍、需求说明、AI 规范
 docs/adr/                     架构决策记录
 GLOSSARY.md                   项目术语表
+logs/                         编译/运行阶段日志（build/runtime → 日期 → 按次文件）
 ```
 
 ## 其他文档
@@ -167,5 +241,6 @@ GLOSSARY.md                   项目术语表
 - [需求说明](./docs/需求说明.md)：功能范围、接口约束和验收标准。
 - [AI 生成 Python 代码规范](./docs/AI生成Python代码规范.md)：规范 AI 生成的业务模块结构、注解和限制。
 - [ADR 0001：DTO 与有状态代理](./docs/adr/0001-dto-by-value-vs-stateful-proxy.md)：DTO、datetime、二维数组与移除 dict 的决策记录。
+- [ADR 0004：按次日志文件](./docs/adr/0004-per-run-log-files.md)：每次构建/每次 runtime 启动独立日志文件、日期分层和业务日志 API。
+- [ADR 0003：ref/out 值语义](./docs/adr/0003-ref-out-value-semantics.md)：Ref/Out 包装、outputs 协议和原子回写规则。
 - [Zig 工具链](./toolchain/README.md)：`pack` 打包所需的 Zig 配置。
-

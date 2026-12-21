@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <PyfOutputDir Condition="'$(PyfOutputDir)' == ''">E:\personal\xqk\rpc-build</PyfOutputDir>
+    <PyfOutputDir Condition="'$(PyfOutputDir)' == ''">..\..\examples\out</PyfOutputDir>
     <PyfModuleName Condition="'$(PyfModuleName)' == ''">sample</PyfModuleName>
   </PropertyGroup>
   <ItemGroup>
@@ -33,3 +33,4 @@
              CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
+

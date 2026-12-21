@@ -1,13 +1,25 @@
-﻿"""Generated single-threaded framed-JSON RPC server; do not edit."""
+"""Generated single-threaded framed-JSON RPC server; do not edit."""
 import json
 import struct
 import sys
 import traceback
 from datetime import datetime
 
+from python_csharp_rpc_bridge.ref_out import Out, OutputNotAssigned, Ref
+
+try:
+    from python_csharp_rpc_bridge.runtime_log import reset_log_context, set_log_context
+except ImportError:
+    def set_log_context(**_kwargs):
+        return None
+
+    def reset_log_context(_token):
+        return None
+
 
 MAX_FRAME = 64 * 1024 * 1024
-INTERFACE = json.loads(r'''{"functions": {"send_hearbeats": {"params": [{"name": "device_id", "annotation": "str", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "str", "has_default": false, "default": null}], "return_annotation": "bool"}, "send_test_start": {"params": [{"name": "device_id", "annotation": "str", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "int", "has_default": false, "default": null}, {"name": "fixtureunit", "annotation": "int", "has_default": false, "default": null}, {"name": "barcode", "annotation": "str", "has_default": false, "default": null}], "return_annotation": "bool"}, "send_test_end": {"params": [{"name": "device_id", "annotation": "str", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "int", "has_default": false, "default": null}, {"name": "fixtureunit", "annotation": "int", "has_default": false, "default": null}, {"name": "barcode", "annotation": "str", "has_default": false, "default": null}, {"name": "result", "annotation": "int", "has_default": false, "default": null}], "return_annotation": "bool"}, "random_num": {"params": [], "return_annotation": "float"}}, "classes": {}, "dtos": {}}''')
+MODULE_NAME = "sample"
+INTERFACE = json.loads(r'''{"functions": {"send_hearbeats": {"params": [{"name": "device_id", "annotation": "str", "direction": "in", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "str", "direction": "in", "has_default": false, "default": null}], "return_annotation": "bool"}, "send_test_start": {"params": [{"name": "device_id", "annotation": "str", "direction": "in", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "fixtureunit", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "barcode", "annotation": "str", "direction": "in", "has_default": false, "default": null}], "return_annotation": "bool"}, "send_test_end": {"params": [{"name": "device_id", "annotation": "str", "direction": "in", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "fixtureunit", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "barcode", "annotation": "str", "direction": "in", "has_default": false, "default": null}, {"name": "result", "annotation": "int", "direction": "in", "has_default": false, "default": null}], "return_annotation": "bool"}, "random_num": {"params": [], "return_annotation": "float"}, "random_num_out": {"params": [{"name": "data", "annotation": "float", "direction": "ref", "has_default": false, "default": null}], "return_annotation": "bool"}}, "classes": {}, "dtos": {}}''')
 INSTANCES = {}
 _FRAME_OUT = sys.stdout.buffer
 
@@ -118,10 +130,49 @@ def _encode_value(value, annotation):
 
 def _decode_params(params, signature):
     result = {}
-    by_name = {p["name"]: p["annotation"] for p in signature.get("params", [])}
+    items = signature.get("params", signature.get("init_params", []))
+    by_name = {p["name"]: p["annotation"] for p in items}
     for name, value in params.items():
         result[name] = _decode_value(value, by_name[name]) if name in by_name else value
     return result
+
+
+def _prepare_call_params(params, signature):
+    kwargs = {}
+    output_params = []
+    for param in signature.get("params", []):
+        name = param["name"]
+        direction = param.get("direction", "in")
+        if direction == "out":
+            kwargs[name] = Out()
+            output_params.append(param)
+            continue
+        if name not in params:
+            if direction == "ref":
+                raise ValueError(f"missing ref parameter: {name}")
+            continue
+        value = _decode_value(params[name], param["annotation"])
+        if direction == "ref":
+            kwargs[name] = Ref(value)
+            output_params.append(param)
+        else:
+            kwargs[name] = value
+    return kwargs, output_params
+
+
+def _collect_outputs(kwargs, output_params):
+    outputs = {}
+    for param in output_params:
+        name = param["name"]
+        wrapper = kwargs[name]
+        if isinstance(wrapper, Out):
+            if not wrapper.assigned:
+                raise OutputNotAssigned(f"Out parameter '{name}' was not assigned.")
+            value = wrapper.value
+        else:
+            value = wrapper.value
+        outputs[name] = _encode_value(value, param["annotation"])
+    return outputs
 
 
 def _handle(request):
@@ -195,9 +246,15 @@ def _handle(request):
 
         if method in INTERFACE["functions"]:
             signature = INTERFACE["functions"][method]
-            decoded = _decode_params(params, signature)
-            result = getattr(BUSINESS, method)(**decoded)
-            return {"id": request_id, "result": _encode_value(result, signature["return_annotation"])}
+            call_params, output_params = _prepare_call_params(params, signature)
+            result = getattr(BUSINESS, method)(**call_params)
+            response = {
+                "id": request_id,
+                "result": _encode_value(result, signature["return_annotation"]),
+            }
+            if output_params:
+                response["outputs"] = _collect_outputs(call_params, output_params)
+            return response
         if "." in method:
             class_name, member = method.split(".", 1)
             class_info = INTERFACE["classes"].get(class_name)
@@ -210,10 +267,18 @@ def _handle(request):
             if instance is None:
                 return _error(request_id, "NotInitialized", f"{class_name}:{instance_id}")
             signature = class_info["methods"][member]
-            decoded = _decode_params(params, signature)
-            result = getattr(instance, member)(**decoded)
-            return {"id": request_id, "result": _encode_value(result, signature["return_annotation"])}
+            call_params, output_params = _prepare_call_params(params, signature)
+            result = getattr(instance, member)(**call_params)
+            response = {
+                "id": request_id,
+                "result": _encode_value(result, signature["return_annotation"]),
+            }
+            if output_params:
+                response["outputs"] = _collect_outputs(call_params, output_params)
+            return response
         return _error(request_id, "NoSuchMethod", method)
+    except OutputNotAssigned as exc:
+        return _error(request_id, "OutputNotAssigned", str(exc), traceback.format_exc())
     except Exception as exc:
         return _error(request_id, type(exc).__name__, str(exc), traceback.format_exc())
 
@@ -224,7 +289,15 @@ def main():
             request = _read_frame()
             if request is None:
                 return
-            response = _handle(request)
+            token = set_log_context(
+                request_id=request.get("id"),
+                method=request.get("method") if isinstance(request.get("method"), str) else None,
+                module=MODULE_NAME,
+            )
+            try:
+                response = _handle(request)
+            finally:
+                reset_log_context(token)
             try:
                 _write_frame(response)
             except (TypeError, ValueError) as exc:

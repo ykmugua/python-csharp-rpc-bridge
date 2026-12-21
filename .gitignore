@@ -21,3 +21,9 @@ obj/
 # Local pre-build source backups
 /examples/generation/bak/
 
+# Runtime and build logs
+/logs/
+
+# Configured sample output root
+/examples/out/
+

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import os
@@ -11,6 +11,7 @@ def _params(params: list[dict]) -> list[dict]:
         {
             "name": p["name"],
             "annotation": p["annotation"],
+            "direction": p.get("direction", "in"),
             "has_default": p["has_default"],
             "default": p["default"],
         }

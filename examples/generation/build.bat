@@ -1,14 +1,8 @@
 @echo off
 setlocal EnableDelayedExpansion
 
-set "PROJECT_ROOT="
+for %%I in ("%~dp0..\..") do set "PROJECT_ROOT=%%~fI"
 if defined RPC_PROJECT_ROOT for %%I in ("%RPC_PROJECT_ROOT%") do set "PROJECT_ROOT=%%~fI"
-if not defined PROJECT_ROOT for %%I in ("%~dp0..\..") do set "PROJECT_ROOT=%%~fI"
-if not exist "!PROJECT_ROOT!\src\csharp\ModulePlatform.csproj" (
-    echo [RPC-BUILD-ENV] Cannot locate the project root. Set RPC_PROJECT_ROOT or run setup.ps1.
-    set "BUILD_EXIT_CODE=1"
-    goto failed
-)
 for %%I in ("%~dp0.") do set "BAT_DIR=%%~fI\"
 set "TOOLCHAIN_ROOT=%PROJECT_ROOT%\toolchain"
 set "CONFIG_FILE=%BAT_DIR%build.json"
@@ -25,15 +19,23 @@ set "DO_COMPILE=0"
 set "DO_PACK=0"
 set "PUSHED="
 set "BUILD_EXIT_CODE="
+set "BUILD_LOG_FILE="
+set "OLD_CODEPAGE="
 set /a SOURCE_COUNT=0
 
+if defined RPC_BUILD_LOGGED goto logged_child
+
+if not exist "%PROJECT_ROOT%\src\csharp\ModulePlatform.csproj" (
+    echo [RPC-BUILD-ENV] Cannot locate the project root. Set RPC_PROJECT_ROOT or run setup.ps1.
+    set "BUILD_EXIT_CODE=1"
+    goto failed
+)
 if not exist "!CONFIG_FILE!" (
     echo [RPC-BUILD-CONFIG] build.json is required next to build.bat.
     set "BUILD_EXIT_CODE=1"
     goto failed
 )
 
-set "OLD_CODEPAGE="
 for /f "tokens=2 delims=:" %%A in ('chcp') do set "OLD_CODEPAGE=%%A"
 chcp 65001 >nul
 set "PYTHONIOENCODING=utf-8"
@@ -63,6 +65,7 @@ if "%SOURCE_COUNT%"=="0" (
 
 echo.
 set /p "SOURCE_CHOICE=Select a Python file by number: "
+if defined SOURCE_CHOICE for /f "tokens=1" %%A in ("%SOURCE_CHOICE%") do set "SOURCE_CHOICE=%%A"
 set /a SELECTED_SOURCE=0
 for %%F in ("%BAT_DIR%*.py") do if exist "%%~fF" call :select_source "%%~fF"
 if not defined SOURCE_FILE (
@@ -70,7 +73,6 @@ if not defined SOURCE_FILE (
     set "BUILD_EXIT_CODE=1"
     goto failed
 )
-
 for %%I in ("%SOURCE_FILE%") do set "MODULE_NAME=%%~nI"
 set "MODULE_ROOT=%BAT_DIR%%MODULE_NAME%"
 
@@ -80,6 +82,7 @@ echo   1 / refresh - regenerate sources, update Python files in %OUTPUT_DIR%, re
 echo   2 / compile - refresh + rebuild the C# DLL
 echo   3 / pack    - compile + package the Python backend with Nuitka/Zig
 set /p "MODE_CHOICE=Select mode (1/2/3 or refresh/compile/pack): "
+if defined MODE_CHOICE for /f "tokens=1" %%A in ("%MODE_CHOICE%") do set "MODE_CHOICE=%%A"
 if /I "%MODE_CHOICE%"=="1" set "BUILD_MODE=refresh"
 if /I "%MODE_CHOICE%"=="refresh" set "BUILD_MODE=refresh"
 if /I "%MODE_CHOICE%"=="2" set "BUILD_MODE=compile"
@@ -96,6 +99,69 @@ if /I "%BUILD_MODE%"=="pack" (
     set "DO_COMPILE=1"
     set "DO_PACK=1"
 )
+
+for /f "usebackq delims=" %%A in (`powershell -NoProfile -Command "Get-Date -Format yyyy-MM-dd"`) do set "LOG_DATE=%%A"
+for /f "usebackq delims=" %%A in (`powershell -NoProfile -Command "Get-Date -Format HH_mm_ss"`) do set "LOG_TIME=%%A"
+if not defined LOG_DATE (
+    echo [RPC-BUILD-LOG] Unable to determine the log date.
+    set "BUILD_EXIT_CODE=1"
+    goto failed
+)
+if not defined LOG_TIME (
+    echo [RPC-BUILD-LOG] Unable to determine the log time.
+    set "BUILD_EXIT_CODE=1"
+    goto failed
+)
+set "LOG_ROOT=%PROJECT_ROOT%\logs\build"
+set "LOG_DIR=%LOG_ROOT%\%LOG_DATE%"
+if not exist "!LOG_DIR!" mkdir "!LOG_DIR!"
+if errorlevel 1 (
+    echo [RPC-BUILD-LOG] Failed to create log directory: !LOG_DIR!
+    set "BUILD_EXIT_CODE=1"
+    goto failed
+)
+set "BUILD_LOG_FILE=%LOG_DIR%\build_%MODULE_NAME%_%LOG_TIME%.log"
+set /a LOG_INDEX=1
+:choose_build_log
+if exist "!BUILD_LOG_FILE!" (
+    set "BUILD_LOG_FILE=%LOG_DIR%\build_%MODULE_NAME%_%LOG_TIME%_!LOG_INDEX!.log"
+    set /a LOG_INDEX+=1
+    goto choose_build_log
+)
+
+set "RPC_BUILD_LOGGED=1"
+set "RPC_BUILD_SOURCE_FILE=%SOURCE_FILE%"
+set "RPC_BUILD_MODULE_NAME=%MODULE_NAME%"
+set "RPC_BUILD_MODE_NAME=%BUILD_MODE%"
+set "RPC_BUILD_OUTPUT_ROOT=%OUTPUT_ROOT%"
+set "RPC_BUILD_OUTPUT_DIR=%OUTPUT_DIR%"
+set "RPC_BUILD_LOG_FILE=%BUILD_LOG_FILE%"
+set "RPC_BUILD_DO_COMPILE=%DO_COMPILE%"
+set "RPC_BUILD_DO_PACK=%DO_PACK%"
+
+uv run --quiet --project "%PROJECT_ROOT%" python -m python_csharp_rpc_bridge.build_tools.tee_log --log-file "%BUILD_LOG_FILE%" --project-root "%PROJECT_ROOT%" --config-file "%CONFIG_FILE%" --output-dir "%OUTPUT_DIR%" --source-file "%SOURCE_FILE%" --module-name "%MODULE_NAME%" --build-mode "%BUILD_MODE%" -- "%BAT_DIR%build.bat"
+set "BUILD_EXIT_CODE=%ERRORLEVEL%"
+set "RPC_BUILD_LOGGED="
+if not "%BUILD_EXIT_CODE%"=="0" goto failed
+echo.
+echo Build log: %BUILD_LOG_FILE%
+pause
+exit /b 0
+
+:logged_child
+set "SOURCE_FILE=%RPC_BUILD_SOURCE_FILE%"
+set "MODULE_NAME=%RPC_BUILD_MODULE_NAME%"
+set "BUILD_MODE=%RPC_BUILD_MODE_NAME%"
+set "OUTPUT_ROOT=%RPC_BUILD_OUTPUT_ROOT%"
+set "OUTPUT_DIR=%RPC_BUILD_OUTPUT_DIR%"
+set "BUILD_LOG_FILE=%RPC_BUILD_LOG_FILE%"
+set "DO_COMPILE=%RPC_BUILD_DO_COMPILE%"
+set "DO_PACK=%RPC_BUILD_DO_PACK%"
+set "MODULE_ROOT=%BAT_DIR%%MODULE_NAME%"
+set "OLD_CODEPAGE="
+for /f "tokens=2 delims=:" %%A in ('chcp') do set "OLD_CODEPAGE=%%A"
+chcp 65001 >nul
+set "PYTHONIOENCODING=utf-8"
 
 if not exist "!MODULE_ROOT!" mkdir "!MODULE_ROOT!"
 if errorlevel 1 goto failed
@@ -159,7 +225,7 @@ echo Generated sources: %MODULE_ROOT%\generated\
 echo Build output:      %OUTPUT_DIR%
 if "%DO_COMPILE%"=="1" echo Source backup:     !BACKUP_DIR!\
 if defined PUSHED popd
-pause
+if defined OLD_CODEPAGE chcp %OLD_CODEPAGE% >nul
 exit /b 0
 
 :list_source
@@ -219,8 +285,7 @@ if "%BUILD_EXIT_CODE%"=="0" set "BUILD_EXIT_CODE=1"
 echo.
 echo Build failed. Review the error messages above.
 if defined PUSHED popd
-pause
+if defined RPC_BUILD_LOGGED if defined OLD_CODEPAGE chcp %OLD_CODEPAGE% >nul
+if not defined RPC_BUILD_LOGGED pause
 exit /b %BUILD_EXIT_CODE%
-
-
 

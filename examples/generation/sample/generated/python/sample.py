@@ -1,5 +1,5 @@
+from python_csharp_rpc_bridge import Ref, Out
 import random
-
 import requests
 
 
@@ -7,11 +7,8 @@ def send_hearbeats(device_id: str, stationunit: str) -> bool:
     url = "http://localhost:8000/api/device/heartbeat"
     headers = {"Content-Type": "application/json"}
     body = {"device_id": device_id, "stationunit": stationunit}
-    try:
-        response = requests.post(url, json=body, headers=headers)
-        return response.status_code == 200
-    except requests.exceptions.RequestException:
-        return False
+    response = requests.post(url, json=body, headers=headers)
+    return response.status_code == 200
 
 
 def send_test_start(
@@ -25,11 +22,8 @@ def send_test_start(
         "fixtureunit": fixtureunit,
         "barcode": barcode,
     }
-    try:
-        response = requests.post(url, json=body, headers=headers)
-        return response.status_code == 200
-    except requests.exceptions.RequestException:
-        return False
+    response = requests.post(url, json=body, headers=headers)
+    return response.status_code == 200
 
 
 def send_test_end(
@@ -44,12 +38,14 @@ def send_test_end(
         "barcode": barcode,
         "result": result,
     }
-    try:
-        response = requests.post(url, json=body, headers=headers)
-        return response.status_code == 200
-    except requests.exceptions.RequestException:
-        return False
+    response = requests.post(url, json=body, headers=headers)
+    return response.status_code == 200
 
 
 def random_num() -> float:
     return random.uniform(-5.0, -3.0)
+
+
+def random_num_out(data: Ref[float]) -> bool:
+    data.value = random.uniform(-5.0, -3.0)
+    return True

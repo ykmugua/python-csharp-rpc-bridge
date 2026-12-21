@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import json
 import keyword
@@ -14,6 +14,7 @@ def _params(params: list[dict]) -> list[dict]:
         {
             "name": p["name"],
             "annotation": p["annotation"],
+            "direction": p.get("direction", "in"),
             "has_default": p["has_default"],
             "default": p["default"],
         }
@@ -57,6 +58,7 @@ def gen_rpc_server(scanned: dict, business_py: Path, out_dir: Path) -> Path:
     substitutions = {
         "__INTERFACE_JSON__": json.dumps(interface, ensure_ascii=False),
         "__BUSINESS_MODULE__": module,
+        "__MODULE_NAME__": module,
     }
     generated = TEMPLATE
     for placeholder, value in substitutions.items():

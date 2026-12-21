@@ -1,4 +1,4 @@
-﻿# Python-C# RPC Bridge
+# Python-C# RPC Bridge
 
 This context exposes Python business functions and remote objects to C#.
 
@@ -57,14 +57,59 @@ The user-level `RPC_PROJECT_ROOT` environment variable that points at the reposi
 _Avoid_: install path, home directory variable
 
 **Restart circuit breaker**:
-A sliding-window limit on backend crashes and timeouts (default three within 60 seconds) that blocks starting the backend until older crashes leave the window; a threshold of zero disables it.
+A sliding-window limit on backend crashes and timeouts that blocks starting the backend until older crashes leave the window; a threshold of zero disables it.
 _Avoid_: restart throttle, crash limit
 
 **Restart on timeout**:
 An opt-in runtime policy that starts a fresh backend after a timeout stops the previous one; disabled by default, and failed calls are never replayed.
 _Avoid_: auto-retry, transparent reconnect
 
-Build output roots are absolute paths only; relative paths are rejected with a clear build error.
+**RPC protocol channel**:
+The stdout byte stream reserved for length-prefixed JSON frames. Business output and diagnostics must not write to it.
+_Avoid_: stdout, console, diagnostic stream
 
-Pre-build source backups are relative to the directory containing build.bat; the configured build output root remains absolute.
+**Diagnostic stream**:
+The stderr stream used for Python backend diagnostics and redirected business `print()` output.
+_Avoid_: stdout, RPC protocol channel, log file
+
+**RPC error response**:
+A framed JSON response carrying `error.type`, `error.message`, and an optional traceback for one failed request.
+_Avoid_: log, exception, diagnostic stream
+
+**Backend stderr tail**:
+The bounded in-memory tail of Python stderr captured by the C# client and attached to diagnostic exceptions.
+_Avoid_: log file, trace, console log
+
+**Log root**:
+The top-level `logs/` directory containing separate `build/` and `runtime/` partitions, each subdivided into local date folders.
+_Avoid_: output dir, bak, diagnostics file
+
+**Build-stage log**:
+A per-build file under `logs/build/<yyyy-MM-dd>/`, named `build_<module>_<HH_mm_ss>.log`, recording one `build.bat` run including source backup, generation, compile, pack, and failure diagnostics.
+_Avoid_: runtime log, stderr tail, build output
+
+**Runtime-stage log**:
+A per-start JSON Lines file under `logs/runtime/<yyyy-MM-dd>/`, named `runtime_<module>_<HH_mm_ss>.log`, recording significant backend lifecycle events, serious RPC failures, and explicit entries emitted through the **Business logging API**.
+_Avoid_: build-stage log, RPC error response, backend stderr tail
+
+**Business logging API**:
+A Python helper module that business code imports to emit runtime-stage log entries through the bridge's logging pipeline.
+_Avoid_: print, stdout, RPC response, ad hoc file writes
+
+**Ref parameter**:
+A parameter whose initial value is sent to Python and whose C# caller variable is replaced by the returned value after a successful call. Python marks it with `Ref[T]`.
+_Avoid_: shared object, pointer, mutable argument
+
+**Out parameter**:
+A parameter with no caller input that receives a Python-produced value after a successful call. Python marks it with `Out[T]`.
+_Avoid_: return value, nullable parameter, optional output
+
+**RpcException**:
+The single C# exception type raised for RPC failures; its `ErrorType` string identifies the bridge, protocol, transport, or Python-originated failure category.
+_Avoid_: Python exception, RPC error response, error code
+
+**Outputs envelope**:
+The optional top-level `outputs` object in an RPC response that carries updated **Ref parameter** and **Out parameter** values by parameter name.
+_Avoid_: result object, ref result, output params
+
 

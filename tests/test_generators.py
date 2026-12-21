@@ -109,3 +109,39 @@ def test_generated_facades_map_supported_arrays_and_reject_dict_via_scanner(tmp_
     assert "Echo_matrix_pyf(int[][] values)" in functions
     store = (generated_dir / "CollectionStore.cs").read_text(encoding="utf-8")
     assert "public string[] Replace_pyf(string[] values)" in store
+
+
+def test_generated_facade_supports_ref_and_out(tmp_path):
+    source = tmp_path / "refs.py"
+    source.write_text(
+        "from datetime import datetime\n"
+        "from python_csharp_rpc_bridge import Ref, Out\n\n"
+        "class Point:\n"
+        "    def __init__(self, x: int) -> None:\n"
+        "        self.x: int = x\n\n"
+        "def mutate(point: Ref[Point], values: Out[list[int]]) -> datetime:\n"
+        "    values.value = [point.value.x]\n"
+        "    return datetime.fromisoformat('2026-01-02T03:04:05')\n\n"
+        "class State:\n"
+        "    \"\"\"Keeps state.\"\"\"\n"
+        "    def __init__(self) -> None:\n"
+        "        self.value: int = 0\n\n"
+        "    def update(self, value: Ref[int], label: Out[str]) -> bool:\n"
+        "        \"\"\"Write state by updating the value.\"\"\"\n"
+        "        self.value = value.value\n"
+        "        label.value = 'updated'\n"
+        "        return True\n",
+        encoding="utf-8",
+    )
+    generated_dir = tmp_path / "csharp"
+    build_module("refs", source, tmp_path / "python", generated_dir)
+    functions = (generated_dir / "RefsFunctions.cs").read_text(encoding="utf-8")
+    assert "public static DateTime Mutate_pyf(ref Point point, out int[] values)" in functions
+    assert "InvokeWithOutputs(\"mutate\"" in functions
+    assert 'GetOutput<Point>("point")' in functions
+    assert 'GetOutput<int[]>("values")' in functions
+    assert 'GetResult<DateTime>("mutate")' in functions
+    state = (generated_dir / "State.cs").read_text(encoding="utf-8")
+    assert "public bool Update_pyf(ref int value, out string label)" in state
+    assert "InvokeWithOutputs(\"State.update\", new JsonObject { [\"value\"]" in state
+    assert "instanceId: _instanceId" in state

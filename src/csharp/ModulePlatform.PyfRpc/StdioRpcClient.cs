@@ -24,6 +24,7 @@ public sealed class StdioRpcClient : IDisposable
     private readonly object _breakerLock = new();
     private readonly ConcurrentDictionary<long, TaskCompletionSource<JsonObject>> _pending = new();
     private readonly Queue<DateTime> _crashes = new();
+    private readonly RuntimeLogWriter _runtimeLog;
 
     private Process? _process;
     private Stream? _stdin;
@@ -40,13 +41,17 @@ public sealed class StdioRpcClient : IDisposable
     /// <param name="breakerWindow">The time window used to count backend crashes.</param>
     /// <param name="arguments">Optional arguments passed to the executable.</param>
     /// <param name="restartOnTimeout">Whether to restart the backend after a timeout stops it.</param>
+    /// <param name="moduleName">The module name used in runtime log file names.</param>
+    /// <param name="logDirectory">An optional runtime log root directory.</param>
     public StdioRpcClient(
         string exePath,
         int defaultTimeoutMs = RpcDefaults.TimeoutMs,
         int breakerThreshold = RpcDefaults.BreakerThreshold,
         TimeSpan? breakerWindow = null,
         IEnumerable<string>? arguments = null,
-        bool restartOnTimeout = RpcDefaults.RestartOnTimeout)
+        bool restartOnTimeout = RpcDefaults.RestartOnTimeout,
+        string? moduleName = null,
+        string? logDirectory = null)
     {
         if (string.IsNullOrWhiteSpace(exePath))
             throw new ArgumentException("A backend executable path is required.", nameof(exePath));
@@ -63,6 +68,10 @@ public sealed class StdioRpcClient : IDisposable
         _restartOnTimeout = restartOnTimeout;
         if (_breakerWindow <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(breakerWindow));
+        _runtimeLog = new RuntimeLogWriter(
+            string.IsNullOrWhiteSpace(moduleName) ? DeriveModuleName(exePath, _arguments) : moduleName!,
+            logDirectory,
+            ResolveBackendDirectory(exePath, _arguments));
     }
 
     /// <summary>Starts the backend process and its response reader.</summary>
@@ -84,8 +93,12 @@ public sealed class StdioRpcClient : IDisposable
             }
             if (staleProcess is not null)
                 RetireProcess(staleProcess);
+            _runtimeLog.BeginSession();
             if (IsBreakerOpen())
+            {
+                _runtimeLog.Warn("breaker_blocked", "Restart circuit breaker is open.");
                 throw new RpcException("BackendCrashed", "Restart circuit breaker is open.");
+            }
 
             var startInfo = new ProcessStartInfo(_exePath)
             {
@@ -100,7 +113,10 @@ public sealed class StdioRpcClient : IDisposable
             process.ErrorDataReceived += (_, eventArgs) =>
             {
                 if (eventArgs.Data is not null)
+                {
                     AppendStderr(eventArgs.Data);
+                    _runtimeLog.TryWriteStructuredStderrLine(eventArgs.Data);
+                }
             };
 
             var processStarted = false;
@@ -124,9 +140,17 @@ public sealed class StdioRpcClient : IDisposable
                     _running = true;
                 }
                 reader.Start();
+                _runtimeLog.Info(
+                    "backend_start",
+                    "Python backend started.",
+                    new JsonObject { ["pid"] = process.Id, ["executable"] = _exePath });
             }
             catch (Exception exception)
             {
+                _runtimeLog.Error(
+                    "backend_start_failed",
+                    $"Failed to start backend: {exception.Message}",
+                    new JsonObject { ["exception_type"] = exception.GetType().Name });
                 lock (_writeLock)
                 {
                     _running = false;
@@ -154,12 +178,17 @@ public sealed class StdioRpcClient : IDisposable
 
     private void TryAutoRestart()
     {
+        _runtimeLog.Warn("auto_restart", "Restarting backend after a timeout.");
         try
         {
             Start();
         }
-        catch
+        catch (Exception exception)
         {
+            _runtimeLog.Error(
+                "auto_restart_failed",
+                $"Automatic backend restart failed: {exception.Message}",
+                new JsonObject { ["exception_type"] = exception.GetType().Name });
             // Keep the original timeout as the caller's error; the backend stays stopped.
         }
     }
@@ -171,6 +200,13 @@ public sealed class StdioRpcClient : IDisposable
     /// <param name="instanceId">An optional Python class instance ID.</param>
     /// <returns>The response result, or <see langword="null"/> for a null result.</returns>
     public JsonNode? InvokeRaw(
+        string method,
+        JsonNode? parameters,
+        int? timeoutMs = null,
+        string? instanceId = null) =>
+        InvokeWithOutputs(method, parameters, timeoutMs, instanceId).Result;
+
+    internal RpcInvocationResult InvokeWithOutputs(
         string method,
         JsonNode? parameters,
         int? timeoutMs = null,
@@ -216,7 +252,18 @@ public sealed class StdioRpcClient : IDisposable
             catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
             {
                 var writeFailure = new RpcException("WriteFailed", "Failed to write to the Python backend.", BackendDiagnostics(), exception);
-                FailBackend(writeFailure, id);
+                _runtimeLog.Error(
+                    "rpc_write_failed",
+                    "Failed to write to the Python backend.",
+                    new JsonObject
+                    {
+                        ["exception_type"] = exception.GetType().Name,
+                        ["exception_message"] = exception.Message
+                    },
+                    id,
+                    method,
+                    exception.ToString());
+                FailBackend(writeFailure, id, method);
                 throw writeFailure;
             }
 
@@ -224,7 +271,13 @@ public sealed class StdioRpcClient : IDisposable
             if (completed != completion.Task && !completion.Task.IsCompleted)
             {
                 var timeoutFailure = new RpcException("Timeout", $"RPC method {method} exceeded {timeout} ms.", BackendDiagnostics());
-                if (FailBackend(timeoutFailure, id) && _restartOnTimeout)
+                _runtimeLog.Warn(
+                    "rpc_timeout",
+                    $"RPC method {method} exceeded {timeout} ms.",
+                    new JsonObject { ["timeout_ms"] = timeout },
+                    id,
+                    method);
+                if (FailBackend(timeoutFailure, id, method) && _restartOnTimeout)
                     TryAutoRestart();
             }
 
@@ -234,11 +287,30 @@ public sealed class StdioRpcClient : IDisposable
                 var kind = ReadString(error, "type") ?? "PythonError";
                 var message = ReadString(error, "message") ?? "The Python backend returned an error.";
                 var trace = ReadString(error, "trace");
+                if (!IsExpectedRpcError(kind))
+                    _runtimeLog.Error(
+                        "rpc_error",
+                        message,
+                        new JsonObject { ["error_type"] = kind },
+                        id,
+                        method,
+                        trace);
                 throw new RpcException(kind, message, trace);
             }
             if (!response.ContainsKey("result"))
-                throw new RpcException("InvalidResponse", "RPC response contains neither result nor error.");
-            return response["result"]?.DeepClone();
+            {
+                const string message = "RPC response contains neither result nor error.";
+                _runtimeLog.Error("invalid_response", message, null, id, method);
+                throw new RpcException("InvalidResponse", message);
+            }
+            JsonObject? outputs = null;
+            var outputsNode = response["outputs"];
+            if (outputsNode is not null)
+            {
+                outputs = outputsNode as JsonObject
+                    ?? throw new RpcException("InvalidResponse", "RPC response 'outputs' must be a JSON object.");
+            }
+            return new RpcInvocationResult(response["result"]?.DeepClone(), outputs?.DeepClone() as JsonObject);
         }
         finally
         {
@@ -279,7 +351,11 @@ public sealed class StdioRpcClient : IDisposable
     {
         var result = InvokeRaw(method, parameters, timeoutMs, instanceId);
         if (result is null)
-            throw new RpcException("InvalidResponse", $"RPC method {method} returned null, but {typeof(T).Name} was expected.");
+        {
+            var message = $"RPC method {method} returned null, but {typeof(T).Name} was expected.";
+            _runtimeLog.Error("invalid_response", message, new JsonObject { ["expected_type"] = typeof(T).Name }, method: method);
+            throw new RpcException("InvalidResponse", message);
+        }
         try
         {
             return result.Deserialize<T>()
@@ -287,6 +363,16 @@ public sealed class StdioRpcClient : IDisposable
         }
         catch (JsonException exception)
         {
+            _runtimeLog.Error(
+                "result_decode_failed",
+                $"Unable to decode the result of {method} as {typeof(T).Name}.",
+                new JsonObject
+                {
+                    ["expected_type"] = typeof(T).Name,
+                    ["exception_type"] = exception.GetType().Name
+                },
+                method: method,
+                trace: exception.ToString());
             throw new RpcException("InvalidResponse", $"Unable to decode the result of {method} as {typeof(T).Name}.", innerException: exception);
         }
     }
@@ -331,6 +417,7 @@ public sealed class StdioRpcClient : IDisposable
             if (_disposed)
                 return;
             Process? process;
+            var wasRunning = _running;
             lock (_writeLock)
             {
                 process = _process;
@@ -344,6 +431,8 @@ public sealed class StdioRpcClient : IDisposable
             FailPending(stopped);
             if (process is not null)
                 RetireProcess(process);
+            if (wasRunning)
+                _runtimeLog.Info("backend_stop", "Python backend stopped.");
         }
     }
 
@@ -411,11 +500,18 @@ public sealed class StdioRpcClient : IDisposable
                 message += $" Backend cleanup failed: {cleanupError.Message}";
                 failure = new AggregateException(failure ?? new IOException(message), cleanupError);
             }
+            _runtimeLog.Error(
+                "backend_crashed",
+                message,
+                new JsonObject
+                {
+                    ["exception_type"] = failure?.GetType().Name ?? "EOF"
+                });
             FailPending(new RpcException("BackendCrashed", message, BackendDiagnostics(), failure));
         }
     }
 
-    private bool FailBackend(RpcException primaryFailure, long primaryId)
+    private bool FailBackend(RpcException primaryFailure, long primaryId, string? method = null)
     {
         lock (_lifecycleLock)
         {
@@ -433,6 +529,13 @@ public sealed class StdioRpcClient : IDisposable
             }
             if (wasRunning)
                 RecordCrash();
+            _runtimeLog.Error(
+                "backend_failure",
+                primaryFailure.Message,
+                new JsonObject { ["error_type"] = primaryFailure.ErrorType },
+                primaryId,
+                method,
+                primaryFailure.Trace);
             Exception? cleanupFailure = null;
             if (process is not null)
             {
@@ -571,13 +674,33 @@ public sealed class StdioRpcClient : IDisposable
     {
         if (_breakerThreshold == 0)
             return;
+        var opened = false;
+        var count = 0;
         lock (_breakerLock)
         {
             var now = DateTime.UtcNow;
             TrimCrashes(now);
             _crashes.Enqueue(now);
+            count = _crashes.Count;
+            opened = count == _breakerThreshold;
+        }
+        if (opened)
+        {
+            _runtimeLog.Warn(
+                "breaker_open",
+                "Restart circuit breaker opened.",
+                new JsonObject
+                {
+                    ["crash_count"] = count,
+                    ["threshold"] = _breakerThreshold,
+                    ["window_ms"] = (long)_breakerWindow.TotalMilliseconds
+                });
         }
     }
+
+    private static bool IsExpectedRpcError(string kind) =>
+        kind is "InvalidRequest" or "NoSuchMethod" or "NoSuchClass" or "NoSuchInstance"
+            or "NoSuchMember" or "AlreadyInitialized" or "NotInitialized" or "ReadOnlyMember";
 
     private bool IsBreakerOpen()
     {
@@ -594,6 +717,36 @@ public sealed class StdioRpcClient : IDisposable
     {
         while (_crashes.Count > 0 && now - _crashes.Peek() > _breakerWindow)
             _crashes.Dequeue();
+    }
+
+    private static string ResolveBackendDirectory(string exePath, string[] arguments)
+    {
+        var candidate = arguments.Length > 0 && !string.IsNullOrWhiteSpace(arguments[0])
+            ? arguments[0]
+            : exePath;
+        try
+        {
+            var fullPath = Path.GetFullPath(candidate);
+            return Path.GetDirectoryName(fullPath) ?? Environment.CurrentDirectory;
+        }
+        catch
+        {
+            return Environment.CurrentDirectory;
+        }
+    }
+
+    private static string DeriveModuleName(string exePath, string[] arguments)
+    {
+        var candidate = arguments.Length > 0 && !string.IsNullOrWhiteSpace(arguments[0])
+            && Path.GetFileNameWithoutExtension(exePath).StartsWith("python", StringComparison.OrdinalIgnoreCase)
+            ? arguments[0]
+            : exePath;
+        var name = Path.GetFileNameWithoutExtension(candidate);
+        if (name.EndsWith("_rpc_server", StringComparison.OrdinalIgnoreCase))
+            name = name.Substring(0, name.Length - "_rpc_server".Length);
+        if (name.EndsWith("_rpc", StringComparison.OrdinalIgnoreCase))
+            name = name.Substring(0, name.Length - "_rpc".Length);
+        return string.IsNullOrWhiteSpace(name) ? "module" : name;
     }
 
     private static string QuoteArgument(string argument)
@@ -632,3 +785,4 @@ public sealed class StdioRpcClient : IDisposable
         return quoted.ToString();
     }
 }
+

@@ -10,3 +10,6 @@
 
 ## 待办
 - 当前改动尚未 commit/push。
+
+- `setup.ps1` 已重写为环境总览 + 固定索引缺失菜单：1=uv、2=Python 3.14、3=Python 依赖、4=.NET SDK 8+、5=Zig 0.17.0（可选）；支持 `1`、`1,3`、`all`、`0`，安装后自动复查。`-CheckOnly` 为纯检查模式。国内源优先：清华/阿里 PyPI、npmmirror Python、liujiacai Zig，失败回退官方源；.NET 优先 winget/官方链接。
+- 已同步更新 README、docs/需求说明、docs/项目介绍、docs/AI生成Python代码规范；已通过 PowerShell 语法检查及 `setup.ps1 -CheckOnly` 验证。

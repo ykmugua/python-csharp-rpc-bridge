@@ -191,7 +191,7 @@ uv run --locked python -m pytest -q
 uv run python -m python_csharp_rpc_bridge.build_tools.build --source-file examples\generation\my_module.py --output-root examples\generation\my_module
 ```
 
-首次使用先运行根目录 `setup.ps1`（`powershell -ExecutionPolicy Bypass -File .\setup.ps1`）：它写入 `RPC_PROJECT_ROOT`，用 uv 安装 Python 依赖，并在安装 .NET SDK / Zig 前询问确认。
+首次使用先运行根目录 `setup.ps1`（`powershell -ExecutionPolicy Bypass -File .\setup.ps1`）：它先一次性检查环境并列出固定索引缺失项，由用户输入索引安装（`1=uv`、`2=Python 3.14`、`3=Python 依赖`、`4=.NET SDK 8+`、`5=Zig 可选`），国内源优先、失败回退官方源；只检查时用 `-CheckOnly`。
 
 使用 `examples\generation\build.bat` 时，`refresh` 刷新 `generated` 与后端 Python 文件，`compile` 还会重新构建模块 DLL，`pack` 再用 Nuitka + Zig 打包 Python 后端及依赖。`examples\generation\build.json` 的 `outputRoot` 必须是绝对路径，产物直接写入 `<outputRoot>\`；`compile`/`pack` 前会把选中的入口源码备份到 `examples\generation\bak\<module>_<yyyyMMdd_HHmmss>.py`。修改业务源码后必须重新生成，并部署同一次构建产出的 DLL 和后端。构建输出同时写入 `logs/build/<yyyy-MM-dd>/build_<module>_<HH_mm_ss>.log`（每次构建独立文件，同秒冲突追加 `_1`/`_2`）。
 

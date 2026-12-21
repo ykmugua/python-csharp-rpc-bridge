@@ -30,7 +30,29 @@ Python 代码不会被翻译成 C#；业务逻辑仍由 Python 进程执行。
 powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-脚本会写入用户级环境变量 `RPC_PROJECT_ROOT`，缺失时下载安装 uv，并由 uv 安装/同步 Python 依赖；.NET SDK 和 Zig 缺失时会先询问是否安装或下载，拒绝时给出官方下载链接。只检查当前环境、不做任何修改时加 `-CheckOnly`：
+脚本会先一次性检查全部环境项，打印完整状态和缺失项编号，再由你输入索引选择要安装的项目；安装后自动复查并继续显示缺失菜单。
+
+固定索引：
+
+```text
+1 = uv
+2 = Python 3.14
+3 = Python 依赖 (.venv)
+4 = .NET SDK 8+
+5 = Zig 0.17.0（可选，只有 pack 需要）
+```
+
+输入格式支持单个索引（`1`）、多个索引（`1,3`）、`all` 和 `0`（退出）。`RPC_PROJECT_ROOT` 在 setup 模式自动写入用户环境变量，不占用下载索引。
+
+下载源优先国内镜像，失败后回退官方源：
+
+- uv：优先用 pip 从清华/阿里 PyPI 安装，再回退 winget/官方安装脚本；
+- Python：优先使用 npmmirror 的 python-build-standalone，失败回退 uv 默认源；
+- Python 依赖：优先清华/阿里 PyPI，失败回退默认 PyPI；
+- Zig：优先 `fs.liujiacai.net` 镜像并校验 SHA256，失败回退官方 `ziglang.org`；
+- .NET SDK：暂未找到可靠国内直链，优先 winget，否则打印官方下载链接。
+
+只检查当前环境、不提示也不做任何修改时加 `-CheckOnly`：
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup.ps1 -CheckOnly

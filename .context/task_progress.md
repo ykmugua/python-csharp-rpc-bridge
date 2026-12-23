@@ -1,6 +1,7 @@
 # Python-C# RPC Bridge — 当前进度
 
 ## 已完成
+
 - `ref/out` 值语义实现：`Ref[T]`/`Out[T]`、`OutputNotAssigned`、扫描器 direction、Python `outputs` 响应、C# `ref/out` 生成和 `RpcInvocationResult`；临时 C# 端到端调用验证成功。
 - 日志机制已按用户最新要求改为按次文件：`logs/build/<yyyy-MM-dd>/build_<module>_<HH_mm_ss>.log`（每次 `build.bat` 的 refresh/compile/pack）和 `logs/runtime/<yyyy-MM-dd>/runtime_<module>_<HH_mm_ss>.log`（每次 `StdioRpcClient.Start()` 尝试）；同秒冲突自动追加 `_1`、`_2`。
 - `examples/generation/build.bat` 的 build log 路径已改造；`RuntimeLogWriter.BeginSession()` 已改造并接入 `StdioRpcClient.Start()`。
@@ -9,7 +10,75 @@
 - 实测 build.bat 生成 `logs/build/2026-12-22/build_sample_00_36_27.log`；两次 runtime 启动生成 `runtime_sample_00_37_18.log` 和 `runtime_sample_00_37_45.log`。
 
 ## 待办
-- 当前改动尚未 commit/push。
 
-- `setup.ps1` 已重写为环境总览 + 固定索引缺失菜单：1=uv、2=Python 3.14、3=Python 依赖、4=.NET SDK 8+、5=Zig 0.17.0（可选）；支持 `1`、`1,3`、`all`、`0`，安装后自动复查。`-CheckOnly` 为纯检查模式。国内源优先：清华/阿里 PyPI、npmmirror Python、liujiacai Zig，失败回退官方源；.NET 优先 winget/官方链接。
-- 已同步更新 README、docs/需求说明、docs/项目介绍、docs/AI生成Python代码规范；已通过 PowerShell 语法检查及 `setup.ps1 -CheckOnly` 验证。
+- 无。
+
+## 运行时 Python 解释器选择（BackendLocator）
+
+- 解析顺序：`PYF_PYTHON`（显式覆盖）→ `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe`（存在时）→ PATH 中的 `python`；`pack` 的 `<module>_rpc.exe` 优先于脚本。
+- 验证：清空 PATH 中的 Python 并设置 `RPC_PROJECT_ROOT` 后运行 `SampleExample.exe`：exit 0；两者都没有时运行失败；`pytest` 41 passed。
+
+## 备注
+
+- 旧输出目录 `E:\personal\xqk\rpc-build\out\net48` 仍在（策略限制未能自动删除），可手动删除；示例构建的 `**/*.py` 可能把其中旧文件一并复制。
+- `build.bat` 备份文件名用 `%DATE%`，中文区域带“周六/周X”（既有行为，未改）。
+- 所有改动留在工作区，尚未 commit。
+
+## 超时 / 超时后重启 / 熔断配置（本轮）
+
+- `SampleRuntime.Configure(timeoutMs = 30_000, restartOnTimeout = false, breakerThreshold = 3, breakerWindowMs = 60_000)`：可选；不调用按默认值；`Start()` 前或 `Stop()` 后调用；运行中调用抛 `InvalidOperationException`；`breakerThreshold = 0` 禁用熔断。
+- `StdioRpcClient`：新增 `restartOnTimeout` 构造参数；超时 `FailBackend` 返回是否由本调用触发失败（防并发双杀/双重启）；`restartOnTimeout=true` 时同步 `TryAutoRestart()`；`breakerThreshold=0` 时 `RecordCrash`/`IsBreakerOpen` 直接放行。
+- `BackendLocator.CreateClient` 新增可选 `defaultTimeoutMs / breakerThreshold / breakerWindow / restartOnTimeout` 并传递到 `StdioRpcClient`。
+- 生成的 Runtime 模板（`cs_gen.py`）：新增 `Configure`；`StartCore` 复用同一个 `StdioRpcClient`（崩溃计数跨 `Restart()` 保留）；`StopCore` 仅 `Stop()` 不销毁 client；`Configure` 会销毁旧 client 以应用新配置；`Client` 属性检查 `_started`。
+- 验证（临时模块 `slowmod` + C# harness）：不调用 Configure 的默认值 30_000/false/3/60_000；400ms 超时触发；默认超时后 `NotRunning`；运行中 Configure 抛 `InvalidOperationException`；3 次超时后手动 Restart 被熔断（`Restart circuit breaker is open.`）；`restartOnTimeout=true` + `breakerThreshold=0` 连续 3 次自动重启成功且旧 `Counter` 代理报 `NotInitialized`；`breakerThreshold=2` 时第 2 次自动重启被熔断；`Configure(timeoutMs: 0)` 抛 `ArgumentOutOfRangeException`。全部通过。
+
+## 待确认（用户工作区并发改动）
+
+- 用户在 `examples/generation/sample.py` 换成了自己的 HTTP 模块（`send_hearbeats` / `send_test_start` / `send_test_end` / `random_num`，依赖 `requests`），`pyproject.toml`/`uv.lock` 加了 `requests`，出现 `.vscode/`；未回退这些改动。
+- 因示例接口变化：`tests/test_business.py` 收集失败（KeyError: TextProcessor）、`tests/test_generators.py::test_generated_rpc_and_facade_cover_the_sample` 失败（找不到 `modules/_arithmetic.py`）；其余 35 个测试通过。
+- `examples/csharp/Program.cs` 仍调用旧示例 API（Add/Echo/Fun_b/TextProcessor），与新 sample.py 不匹配。
+
+## 默认值单点配置（RpcDefaults）
+
+- 新增 `src\csharp\ModulePlatform.PyfRpc\RpcDefaults.cs`：`TimeoutMs = 30_000`、`RestartOnTimeout = false`、`BreakerThreshold = 3`、`BreakerWindowMs = 60_000`（唯一字面量定义）。
+- `StdioRpcClient`、`BackendLocator.CreateClient` 的默认参数改用 `RpcDefaults.*`（`breakerWindow` 默认 `TimeSpan.FromMilliseconds(RpcDefaults.BreakerWindowMs)`）；`cs_gen.py` 生成 Runtime 的字段与 `Configure` 参数默认值也引用 `RpcDefaults.*`。
+- 重新生成并验证：`dotnet build` 0 warnings / 0 errors；slowmod + harness 全部检查通过。
+
+## 生成门面移除 jsonArgs 重载（本轮）
+
+- `cs_gen.py::_gen_methods`：只生成强类型参数入口；不再生成 `(string jsonArgs)` 重载，也不再为单 `str` 参数函数生成 `_json` 入口；删除不再使用的 `_all_base`。
+- `StdioRpcClient` 上的 `jsonArgs` 重载保留（库级逃生口，不属于生成门面）。
+- 同步更新 `docs\需求说明.md` 5.4 #7 与 `tests\test_generators.py`（断言生成门面不含 `jsonArgs`）；重新生成 `examples\generation\sample\generated\csharp\SampleFunctions.cs`（只剩 `Send_hearbeats_pyf(device_id, stationunit)` 等强类型方法）。
+- 验证：`dotnet build` 0 warnings / 0 errors；slowmod + harness `ALL CHECKS PASSED`；自包含 pytest 34 passed（完整 pytest 仍受用户替换 sample.py 导致的 2 个旧断言失败影响）。
+
+## 修复 CI（测试与 C# 示例匹配新 sample）
+
+- `tests\test_business.py`：改为只测 `tests\fixtures\business.py`（add / summarize / TextProcessor），不再直接运行可编辑的 `examples\generation\sample.py`。
+- `tests\test_generators.py`：`test_generated_rpc_and_facade_cover_the_sample` 改为通用断言（生成成功、SampleFunctions 存在、无 jsonArgs、Runtime.Configure 使用 RpcDefaults）；新增 `test_generated_facade_covers_dto_and_local_dependency` 保留 DTO JsonPropertyName + 本地依赖复制 + 强类型签名覆盖。
+- `examples\csharp\Program.cs`：更新为当前 sample API（`Random_num_pyf()`、`Send_hearbeats_pyf`、`Send_test_start_pyf`、`Send_test_end_pyf`）。
+- 重新生成 sample 产物（含用户将 random_num 改为 float 的改动）。
+- 验证：`uv run python -m pytest -q` → 40 passed；bridge DLL + 示例构建 0 warnings / 0 errors；`SampleExample.exe` exit 0（HTTP 接口在无本地服务时返回 False）。
+
+## build.bat 跨机器诊断修复
+
+- `UV_CMD` 优先 `uv`（PATH），找不到时回退 `%USERPROFILE%\.local\bin\uv.exe`（uv 官方安装脚本默认位置）；生成/打包调用统一用 `%UV_CMD% run`。
+- 读取 build.json：`uv run ... > "%TEMP%\rpc_output_root_*.txt"` 后立即保存 `%errorlevel%`；在 chcp 65001 下用 `type` + `for /f` 读回；再恢复代码页。修复了原来 for/f + chcp 把真实失败退出码吞掉、只显示 “outputRoot was not resolved” 的问题。
+- 失败时现在显示 `[RPC-BUILD-CONFIG] Failed to read outputRoot from build.json; exit code N` + `run setup.ps1 first` 提示。
+- 验证：移除 PATH 中的 uv 但保留 `%USERPROFILE%\.local\bin\uv.exe` → 正常读取配置；两者都没有 → 报 exit code 9009 与 setup.ps1 提示；正常 refresh 通过。
+
+## build.json 多输出路径 + build.bat 选择输出根（本轮）
+- `examples\generation\build.json`：`outputRoot` 改为数组（保留 I:\WoLei\python-csharp-rpc-bridge\examples\out、E:\personal\xqk\python-csharp-rpc-bridge\examples\out），同时兼容旧的单个字符串格式。
+- 新增 `src\python_csharp_rpc_bridge\build_tools\config.py`：`read_output_roots()` 校验字符串/数组、非空绝对路径（PureWindowsPath，支持非 Windows 上测试）、去空白/末尾斜杠、规范分隔符、按序去重；缺失/空数组报 `[RPC-BUILD-CONFIG] outputRoot requires at least one absolute path.`；作为 `python -m ...config` CLI 每行输出一个根。
+- `examples\generation\build.bat`：配置读取改用 `python -m ...config`；收集 OUTPUT_ROOT_1..N；选定源文件与构建模式后：1 条自动选中，多条列出编号提示选择，非法输入 `Invalid output root selection.` 并失败；随后才进入日志包装与构建；`OUTPUT_DIR` 取选中项。顺带把 tee_log 调用改为 `%UV_CMD% run`。
+- 新增 `tests\test_build_config.py`（12 个测试：数组/旧字符串/规范化去重/非法形状/CLI）。
+- 更新 README、docs/需求说明、docs/项目介绍、docs/AI生成Python代码规范、GLOSSARY。
+- 验证：`uv run python -m pytest -q` → 69 passed；build.bat 数组菜单选 2 → compile 成功写入 `examples\out`（0 warnings/0 errors，日志记录 output_dir）；非法输入 9 → `Invalid output root selection.`；旧单字符串配置无误自动选中并 refresh 成功。
+
+## build_tools -> build 重构、日志回显与构建诊断（本轮）
+- `src\python_csharp_rpc_bridge\build_tools\` 整体重命名为 `src\python_csharp_rpc_bridge\build\`：`build.py` -> `generator.py`，`build_cli.py` -> `cli.py`；同步更新 console script、全部导入、测试、README、GLOSSARY、需求/项目/AI 规范、ADR 0005，并将 `.gitignore` 的 `build/` 改为 `/build/` 且补充 `*.onefile-build/`。
+- `examples\generation\build.bat` 保持薄启动器：读取 `RPC_PROJECT_ROOT`、查找 `uv`、不再传 `--quiet`、调用 `python -m python_csharp_rpc_bridge.build.cli`，并通过临时 log pointer 在 `uv` 返回后、`pause` 前回显完整构建日志；失败构建强制回显，成功构建可用 `RPC_BUILD_ECHO_LOG=0` 关闭。
+- `BuildLogger` 统一终端文本输出和日志 CRLF 换行，避免 Windows 控制台/`type` 回显时出现行覆盖或内容显示不全；构建失败日志即使设置了 `RPC_BUILD_ECHO_LOG=0` 仍会完整回显。
+- 构建编排保留多输出根选择、零填充备份名与同秒 `_1`/`_2` 后缀、暂存目录成功后替换 `generated/`、扫描错误绝对路径 + `行:列` + 源码行 + `^` 指针 + 规则说明且预期错误不打印 traceback；修复 Nuitka `.build`/`.dist`/`.onefile-build` 文件被复制到输出目录的问题。
+- 补齐测试：`tests\test_build_cli.py` 覆盖备份命名、日志命名、输出根/模式/模块选择、暂存替换、日志 pointer、CRLF 输出与跳过 Nuitka 构建产物；`tests\test_build_config.py` 覆盖多输出根配置；sample 相关测试改用临时合法模块，避免受工作区 `sample.py` 状态影响。
+- 用户侧：`examples\generation\sample.py` 为 requests 版本并包含 `random_num_out` / `Ref` 改动；`sample_demo.py` 的手动演示代码修正为 `data: Ref[float] = Ref(1.0)`，直接运行成功；`sample_demo.py` 仍在 `examples\generation` 下，build.bat 会把它列为可选模块。
+- 验证：`uv run --locked --project . python -m pytest -q` -> 87 passed；`build.bat` 在 `%TEMP%` + `RPC_PROJECT_ROOT` 下 compile 冒烟通过；失败路径 `RPC_BUILD_ECHO_LOG=0` 验证仍回显完整 `WinError 3` 日志且日志无裸 LF；`uv build --wheel` 成功且 wheel 包含完整 `python_csharp_rpc_bridge.build` 包。

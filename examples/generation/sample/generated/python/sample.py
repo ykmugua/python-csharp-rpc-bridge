@@ -49,5 +49,4 @@ def random_num() -> float:
 
 def random_num_out(data: Ref[float]) -> bool:
     data.value = random.uniform(-5.0, -3.0)
-    log_info(f"data.value输出{data.value}")
     return True

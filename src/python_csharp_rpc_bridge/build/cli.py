@@ -450,7 +450,7 @@ def run_cli(
         print("[RPC-BUILD-CONFIG] build.json is required next to the build entry.", file=out)
         return 1
     try:
-        roots = read_output_roots(config_file)
+        roots = read_output_roots(config_file, project_root)
     except (OSError, BuildConfigError) as exc:
         print(str(exc), file=out)
         return 1

@@ -32,9 +32,8 @@ def test_run_cli_writes_log_pointer_for_final_echo(tmp_path, monkeypatch):
         "def echo(value: int) -> int:\n    return value\n",
         encoding="utf-8",
     )
-    output_root = tmp_path / "out"
     (generation_dir / "build.json").write_text(
-        json.dumps({"outputRoot": str(output_root)}),
+        json.dumps({"outputRoot": r"%RPC_PROJECT_ROOT%\out"}),
         encoding="utf-8",
     )
     pointer = tmp_path / "log_pointer.txt"
@@ -58,6 +57,7 @@ def test_run_cli_writes_log_pointer_for_final_echo(tmp_path, monkeypatch):
 
     assert result == 0
     assert captured and captured[0].module == "sample"
+    assert captured[0].output_root == project_root / "out"
     log_path = Path(pointer.read_text(encoding="utf-8").strip())
     assert log_path.is_file()
     assert log_path.is_relative_to(project_root / "logs" / "build")

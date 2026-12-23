@@ -76,18 +76,18 @@ uv run --locked python -m pytest -q
 - **compile**：在 `refresh` 的基础上，用 .NET Framework 4.8 重新编译模块 DLL。
 - **pack**：在 `compile` 的基础上，通过 Nuitka + Zig 生成独立后端 EXE 并放入输出目录；需要在 `toolchain/zig-*` 下放置一个 Zig 发行目录。
 
-三种模式都会刷新 `generated/`。本地构建输出目录由 `examples/generation/build.json` 的 `outputRoot` 决定（不再追加子目录）。`outputRoot` 可以是单个绝对路径字符串（兼容旧格式），也可以是绝对路径数组；数组有多条时构建编排器会列出编号让你选择输出目录，只有一条时自动使用。每项必须是非空绝对路径（自动去掉首尾空白/末尾斜杠并去重）。当前仓库配置为：
+三种模式都会刷新 `generated/`。本地构建输出目录由 `examples/generation/build.json` 的 `outputRoot` 决定（不再追加子目录）。`outputRoot` 可以是单个绝对路径字符串（兼容旧格式），也可以是绝对路径数组；数组有多条时构建编排器会列出编号让你选择输出目录，只有一条时自动使用。每项在展开 `%RPC_PROJECT_ROOT%` 后必须是非空绝对路径（自动去掉首尾空白/末尾斜杠并去重）。当前仓库配置为：
 
 ```json
 {
   "outputRoot": [
     "I:\\WoLei\\python-csharp-rpc-bridge\\examples\\out",
-    "E:\\personal\\xqk\\python-csharp-rpc-bridge\\examples\\out"
+    "%RPC_PROJECT_ROOT%\\examples\\out"
   ]
 }
 ```
 
-选中的输出根就是最终输出目录（例如 `E:\personal\xqk\python-csharp-rpc-bridge\examples\out`）。
+`%RPC_PROJECT_ROOT%` 由 `python_csharp_rpc_bridge.build.config` 用当前项目根展开；`build.bat` 通过 `build.cli` 传入项目根，单独运行配置命令时可用 `--project-root` 指定，未指定时读取 `RPC_PROJECT_ROOT` 环境变量。选中的输出根就是最终输出目录（例如本机展开为 `E:\personal\xqk\python-csharp-rpc-bridge\examples\out`）。
 
 构建编排器会先在同目录的临时暂存目录中扫描并生成，扫描和生成都成功后才替换旧的 `<module>/generated/`；扫描或生成失败时保留上一次完整的 `generated/`。扫描错误会输出源文件绝对路径、`行:列`、源码行、`^` 指针和规则说明，预期构建错误不会打印 traceback。
 

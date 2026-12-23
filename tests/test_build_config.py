@@ -31,6 +31,46 @@ def test_read_output_roots_accepts_arrays_and_normalizes_duplicates(tmp_path):
     assert read_output_roots(config) == ["I:\\WoLei\\out", "E:\\personal\\xqk\\out"]
 
 
+def test_read_output_roots_expands_project_root_placeholder(tmp_path):
+    root = "E:\\personal\\xqk\\python-csharp-rpc-bridge"
+    config = _write_config(
+        tmp_path,
+        json.dumps(
+            {
+                "outputRoot": [
+                    "%RPC_PROJECT_ROOT%/examples/out",
+                    "%rpc_project_root%\\examples\\out\\",
+                    "I:\\WoLei\\out",
+                ]
+            }
+        ),
+    )
+    assert read_output_roots(config, project_root=root) == [
+        "E:\\personal\\xqk\\python-csharp-rpc-bridge\\examples\\out",
+        "I:\\WoLei\\out",
+    ]
+
+
+def test_read_output_roots_expands_placeholder_from_environment(tmp_path, monkeypatch):
+    root = "E:\\personal\\xqk\\python-csharp-rpc-bridge"
+    monkeypatch.setenv("RPC_PROJECT_ROOT", root)
+    config = _write_config(tmp_path, json.dumps({"outputRoot": "%RPC_PROJECT_ROOT%\\examples\\out"}))
+    assert read_output_roots(config) == [root + "\\examples\\out"]
+
+
+def test_read_output_roots_rejects_unresolved_project_root_placeholder(tmp_path, monkeypatch):
+    monkeypatch.delenv("RPC_PROJECT_ROOT", raising=False)
+    config = _write_config(tmp_path, json.dumps({"outputRoot": ["%RPC_PROJECT_ROOT%\\examples\\out"]}))
+    with pytest.raises(BuildConfigError, match="%RPC_PROJECT_ROOT% cannot be resolved"):
+        read_output_roots(config)
+
+
+def test_read_output_roots_rejects_relative_project_root(tmp_path):
+    config = _write_config(tmp_path, json.dumps({"outputRoot": ["%RPC_PROJECT_ROOT%\\examples\\out"]}))
+    with pytest.raises(BuildConfigError, match="project root for %RPC_PROJECT_ROOT% must be an absolute path"):
+        read_output_roots(config, project_root="relative-root")
+
+
 def test_read_output_roots_accepts_legacy_single_string(tmp_path):
     config = _write_config(tmp_path, json.dumps({"outputRoot": "I:/WoLei/out"}))
     assert read_output_roots(config) == ["I:\\WoLei\\out"]
@@ -89,3 +129,23 @@ def test_config_module_cli_prints_one_root_per_line(tmp_path):
     )
     assert result.returncode == 1
     assert "[RPC-BUILD-CONFIG] outputRoot must be an absolute path: relative" in result.stderr
+
+
+def test_config_module_cli_expands_project_root_placeholder(tmp_path):
+    root = "E:\\personal\\xqk\\python-csharp-rpc-bridge"
+    config = _write_config(tmp_path, json.dumps({"outputRoot": ["%RPC_PROJECT_ROOT%\\examples\\out"]}))
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "python_csharp_rpc_bridge.build.config",
+            "--project-root",
+            root,
+            str(config),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0
+    assert result.stdout.splitlines() == [root + "\\examples\\out"]

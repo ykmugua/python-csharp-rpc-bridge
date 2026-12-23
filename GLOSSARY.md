@@ -45,7 +45,7 @@ The low-level Python module `python_csharp_rpc_bridge.build.generator` that scan
 _Avoid_: build orchestrator, batch script
 
 **Build output root**:
-One of the absolute output directories configured by `build.json` (`outputRoot` string or array). The **Build orchestrator** lets the user choose one when several are configured and writes build artifacts directly into the chosen directory, independently of the selected module.
+One of the absolute output directories configured by `build.json` (`outputRoot` string or array; `%RPC_PROJECT_ROOT%` placeholders are expanded against the current project root before validation). The **Build orchestrator** lets the user choose one when several are configured and writes build artifacts directly into the chosen directory, independently of the selected module.
 _Avoid_: output dir, publish dir, target dir
 
 **Pre-build source backup**:

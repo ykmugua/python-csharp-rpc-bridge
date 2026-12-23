@@ -1,9 +1,9 @@
 ﻿from pathlib import Path
 import pytest
 
-from python_csharp_rpc_bridge.build_tools.errors import ScanError
-from python_csharp_rpc_bridge.build_tools.meta_gen import write_meta
-from python_csharp_rpc_bridge.build_tools.scanner import scan_module
+from python_csharp_rpc_bridge.build.errors import ScanError
+from python_csharp_rpc_bridge.build.meta_gen import write_meta
+from python_csharp_rpc_bridge.build.scanner import scan_module
 
 
 def test_scan_fixture_module_records_supported_api():

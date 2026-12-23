@@ -51,7 +51,7 @@ def test_tee_log_writes_headers_output_and_exit_code(tmp_path):
     command = [
         sys.executable,
         "-m",
-        "python_csharp_rpc_bridge.build_tools.tee_log",
+        "python_csharp_rpc_bridge.build.tee_log",
         "--log-file",
         str(log_file),
         "--project-root",

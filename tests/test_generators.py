@@ -1,14 +1,15 @@
 ﻿import json
 from pathlib import Path
 
-from python_csharp_rpc_bridge.build_tools.build import build_module, main
-from python_csharp_rpc_bridge.build_tools.cs_gen import gen_csharp
-from python_csharp_rpc_bridge.build_tools.rpc_gen import gen_rpc_server
-from python_csharp_rpc_bridge.build_tools.scanner import scan_module
+from python_csharp_rpc_bridge.build.generator import build_module, main
+from python_csharp_rpc_bridge.build.cs_gen import gen_csharp
+from python_csharp_rpc_bridge.build.rpc_gen import gen_rpc_server
+from python_csharp_rpc_bridge.build.scanner import scan_module
 
 
 def test_generated_rpc_and_facade_cover_the_sample(tmp_path):
-    business = Path("examples/generation/sample.py")
+    business = tmp_path / "sample.py"
+    business.write_text("def echo(value: int) -> int:\n    return value\n", encoding="utf-8")
     scanned = scan_module(business)
     rpc_path = gen_rpc_server(scanned, business, tmp_path / "out")
     meta = {
@@ -77,7 +78,9 @@ def test_generated_facade_covers_dto_and_local_dependency(tmp_path):
 
 
 def test_build_module_writes_python_and_csharp_outputs(tmp_path):
-    build_module("sample", Path("examples/generation/sample.py"), tmp_path / "py", tmp_path / "cs")
+    source = tmp_path / "sample.py"
+    source.write_text("def echo(value: int) -> int:\n    return value\n", encoding="utf-8")
+    build_module("sample", source, tmp_path / "py", tmp_path / "cs")
     assert (tmp_path / "py" / "sample_rpc_server.py").is_file()
     assert (tmp_path / "cs" / "SampleFunctions.cs").is_file()
 

@@ -32,12 +32,24 @@ _Avoid_: arbitrary nesting, nested DTO
 The number of list layers in a Python annotation. `list[int]` has array rank one; `list[list[int]]` has array rank two. A rank limit is separate from **DTO nesting depth**.
 _Avoid_: dimensions, matrix depth
 
+**Build launcher**:
+The Windows entry point `examples/generation/build.bat` that locates the project root and `uv`, starts the **Build orchestrator**, restores the console code page, replays the **Build-stage log** before pausing (failed builds always; successful builds disable replay with `RPC_BUILD_ECHO_LOG=0`), preserves the exit code, and pauses before closing.
+_Avoid_: build engine, generator
+
+**Build orchestrator**:
+The Python module `python_csharp_rpc_bridge.build.cli` that performs the interactive build workflow: module, mode, and **Build output root** selection; source backup; staged generation; .NET compilation; packaging; and **Build-stage log** output.
+_Avoid_: generator, batch logic
+
+**Build generator**:
+The low-level Python module `python_csharp_rpc_bridge.build.generator` that scans one business source module and writes metadata, the Python RPC server, local dependency copies, and C# facades; it can also invoke Nuitka when packaging is requested.
+_Avoid_: build orchestrator, batch script
+
 **Build output root**:
-An absolute directory configured by `build.json`. `build.bat` writes build artifacts directly into it, independently of the selected module.
+One of the absolute output directories configured by `build.json` (`outputRoot` string or array). The **Build orchestrator** lets the user choose one when several are configured and writes build artifacts directly into the chosen directory, independently of the selected module.
 _Avoid_: output dir, publish dir, target dir
 
 **Pre-build source backup**:
-A timestamped copy of the selected Python business source file created before compile or pack and stored in the `bak` directory next to `build.bat`.
+A timestamped copy of the selected Python business source file created before compile or pack and stored in the `bak` directory next to the **Build launcher**. Its filename is `<module>_<yyyyMMdd_HHmmss>.py` using local time, with `_1`, `_2`, and so on appended on same-second collisions.
 _Avoid_: git snapshot, commit, version history
 
 **Generation example**:
@@ -53,7 +65,7 @@ The checked-in C# program used to demonstrate calling a generated module through
 _Avoid_: client demo, usage sample, test app
 
 **Project root variable**:
-The user-level `RPC_PROJECT_ROOT` environment variable that points at the repository root; `build.bat` reads it to locate `src` and `toolchain` when invoked from any working directory, and the runtime uses it as a fallback location for the project virtual environment Python.
+The user-level `RPC_PROJECT_ROOT` environment variable that points at the repository root; the **Build launcher** reads it and passes it to the **Build orchestrator** so the workflow can be invoked from any working directory, and the runtime uses it as a fallback location for the project virtual environment Python.
 _Avoid_: install path, home directory variable
 
 **Restart circuit breaker**:
@@ -85,7 +97,7 @@ The top-level `logs/` directory containing separate `build/` and `runtime/` part
 _Avoid_: output dir, bak, diagnostics file
 
 **Build-stage log**:
-A per-build file under `logs/build/<yyyy-MM-dd>/`, named `build_<module>_<HH_mm_ss>.log`, recording one `build.bat` run including source backup, generation, compile, pack, and failure diagnostics.
+A per-build file under `logs/build/<yyyy-MM-dd>/`, named `build_<module>_<HH_mm_ss>.log`, recording one **Build orchestrator** run including source backup, generation, compile, pack, and failure diagnostics.
 _Avoid_: runtime log, stderr tail, build output
 
 **Runtime-stage log**:

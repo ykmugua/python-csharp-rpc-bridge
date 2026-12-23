@@ -1,7 +1,7 @@
-﻿# Python-generated files
+# Python-generated files
 __pycache__/
 *.py[oc]
-build/
+/build/
 dist/
 wheels/
 *.egg-info
@@ -13,6 +13,7 @@ obj/
 /examples/generation/*/generated/python/*.exe
 /examples/generation/*/generated/python/*.build/
 /examples/generation/*/generated/python/*.dist/
+/examples/generation/*/generated/python/*.onefile-build/
 /toolchain/zig-*/
 
 # Virtual environments

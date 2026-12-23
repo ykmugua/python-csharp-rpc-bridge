@@ -4,8 +4,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from python_csharp_rpc_bridge.build_tools.rpc_gen import gen_rpc_server
-from python_csharp_rpc_bridge.build_tools.scanner import scan_module
+from python_csharp_rpc_bridge.build.rpc_gen import gen_rpc_server
+from python_csharp_rpc_bridge.build.scanner import scan_module
 
 
 def _send(process, request):

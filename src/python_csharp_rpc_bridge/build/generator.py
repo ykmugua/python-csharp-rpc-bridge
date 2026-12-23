@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 from .cs_gen import gen_csharp
+from .errors import ScanError
 from .meta_gen import write_meta
 from .rpc_gen import gen_rpc_server
 from .scanner import scan_module
@@ -56,7 +57,7 @@ def build_module(
         subprocess.run(command, cwd=ROOT, check=True)
 
 
-def main(argv: list[str] | None = None) -> int:
+def _run(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Generate RPC backends and C# facades.")
     parser.add_argument("module", nargs="?", help="Module name (defaults to the source file name).")
     parser.add_argument("--nuitka", action="store_true", help="Package the selected backend as a one-file executable.")
@@ -111,6 +112,23 @@ def main(argv: list[str] | None = None) -> int:
         nuitka_zig=args.nuitka_zig,
     )
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        return _run(argv)
+    except ScanError as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+    except subprocess.CalledProcessError as exc:
+        print(
+            f"[RPC-BUILD-PACK] Command failed with exit code {exc.returncode}.",
+            file=sys.stderr,
+        )
+        return exc.returncode or 1
+    except (FileNotFoundError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

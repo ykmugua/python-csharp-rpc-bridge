@@ -5,7 +5,7 @@ from .runtime_log import log_debug, log_error, log_info, log_warn
 
 
 def main(argv: list[str] | None = None) -> int:
-    from .build_tools.build import main as build_main
+    from .build.generator import main as build_main
 
     return build_main(argv)
 

@@ -68,27 +68,30 @@ uv run --locked python -m pytest -q
 .\examples\generation\build.bat
 ```
 
-`build.bat` 通过环境变量 `RPC_PROJECT_ROOT` 定位项目根（未设置时回退到相对自身位置的 `..\..`），模块与备份目录相对自身位置，产物目录直接取 `build.json` 的 `outputRoot`；设置 `RPC_PROJECT_ROOT` 后可在任意目录用 `%RPC_PROJECT_ROOT%\examples\generation\build.bat` 调用。脚本会列出 `examples/generation/` 顶层的 Python 文件。选择 `sample.py` 后，再选择构建模式：
+`build.bat` 是 Windows 薄启动器：读取 `RPC_PROJECT_ROOT`（未设置时回退到相对自身位置的 `..\..`）定位项目根，查找 `uv`，切换到 UTF-8 后调用 Python 构建编排器 `python_csharp_rpc_bridge.build.cli`，最后恢复代码页、保留退出码并暂停。模块与备份目录相对 `build.bat` 自身位置，产物目录取自 `build.json` 的 `outputRoot` 列表；设置 `RPC_PROJECT_ROOT` 后可在任意目录用 `%RPC_PROJECT_ROOT%\examples\generation\build.bat` 调用。编排器会列出 `examples/generation/` 顶层的 Python 文件。选择 `sample.py`、再选择构建模式后，若 `outputRoot` 有多条路径会再列出编号让你选择输出目录（只有一条时自动使用）：
+
+构建编排器位于 `src\python_csharp_rpc_bridge\build\cli.py`，低层扫描/生成/打包入口位于 `src\python_csharp_rpc_bridge\build\generator.py`。
 
 - **refresh**：刷新 `generated/` 内容，把生成的 Python 文件更新到输出目录，并删除旧的打包 EXE。不重新编译 DLL，也不打包。
 - **compile**：在 `refresh` 的基础上，用 .NET Framework 4.8 重新编译模块 DLL。
 - **pack**：在 `compile` 的基础上，通过 Nuitka + Zig 生成独立后端 EXE 并放入输出目录；需要在 `toolchain/zig-*` 下放置一个 Zig 发行目录。
 
-三种模式都会刷新 `generated/`。本地构建输出目录由 `examples/generation/build.json` 的 `outputRoot` 直接决定（不再追加子目录）。`outputRoot` 必须是绝对路径；当前仓库配置为 `E:/personal/xqk/rpc-build`，换机器时改成本机目录即可。例如：
+三种模式都会刷新 `generated/`。本地构建输出目录由 `examples/generation/build.json` 的 `outputRoot` 决定（不再追加子目录）。`outputRoot` 可以是单个绝对路径字符串（兼容旧格式），也可以是绝对路径数组；数组有多条时构建编排器会列出编号让你选择输出目录，只有一条时自动使用。每项必须是非空绝对路径（自动去掉首尾空白/末尾斜杠并去重）。当前仓库配置为：
 
 ```json
 {
-  "outputRoot": "E:/personal/xqk/rpc-build"
+  "outputRoot": [
+    "I:\\WoLei\\python-csharp-rpc-bridge\\examples\\out",
+    "E:\\personal\\xqk\\python-csharp-rpc-bridge\\examples\\out"
+  ]
 }
 ```
 
-对应输出目录为：
+选中的输出根就是最终输出目录（例如 `E:\personal\xqk\python-csharp-rpc-bridge\examples\out`）。
 
-```text
-E:/personal/xqk/rpc-build
-```
+构建编排器会先在同目录的临时暂存目录中扫描并生成，扫描和生成都成功后才替换旧的 `<module>/generated/`；扫描或生成失败时保留上一次完整的 `generated/`。扫描错误会输出源文件绝对路径、`行:列`、源码行、`^` 指针和规则说明，预期构建错误不会打印 traceback。
 
-`compile` 和 `pack` 会在执行前把当前选中的 Python 入口文件备份到 `examples/generation/bak/`，文件名格式为 `<module>_<yyyyMMdd_HHmmss>.py`。每次构建还会把完整控制台输出同步写入 `logs/build/<yyyy-MM-dd>/build_<module>_<HH_mm_ss>.log`（每次构建一个新文件；tee 行为），控制台仍实时显示。`refresh` 产出的 Python 脚本后端运行时需要 Python 解释器：优先用 `PYF_PYTHON`；未设置时若 `RPC_PROJECT_ROOT` 已设置且 `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe` 存在则用它；否则回退到 PATH 中的 `python`。
+`compile` 和 `pack` 会在执行前把当前选中的 Python 入口文件备份到 `examples/generation/bak/`，文件名使用本地时间并零填充为 `<module>_<yyyyMMdd_HHmmss>.py`，同一秒冲突时追加 `_1`、`_2` 等后缀。每次构建还会把完整控制台输出同步写入 `logs/build/<yyyy-MM-dd>/build_<module>_<HH_mm_ss>.log`（每次构建一个新文件；tee 行为），控制台仍实时显示。`uv run` 返回后、`pause` 前，`build.bat` 会再次回显完整构建日志，避免终端刷新导致内容丢失；设置 `RPC_BUILD_ECHO_LOG=0` 可关闭成功构建的回显；构建失败时仍强制回显完整日志。`refresh` 产出的 Python 脚本后端运行时需要 Python 解释器：优先用 `PYF_PYTHON`；未设置时若 `RPC_PROJECT_ROOT` 已设置且 `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe` 存在则用它；否则回退到 PATH 中的 `python`。
 
 详细的 Zig 放置要求见[工具链说明](./toolchain/README.md)。
 
@@ -98,7 +101,7 @@ E:/personal/xqk/rpc-build
 
 ```text
 examples/generation/
-├── build.bat / build.json     交互式构建入口与输出根配置
+├── build.bat / build.json     Windows 薄启动器与输出根配置
 ├── modules/                   本地依赖包（__init__.py、_arithmetic.py）
 ├── sample.py                  示例业务模块
 ├── bak/                       compile/pack 前的 Python 源码备份
@@ -192,7 +195,7 @@ logs/
         └── runtime_sample_14_25_31.log
 ```
 
-- **编译阶段日志**：`build_<module>_<HH_mm_ss>.log`，每次 `build.bat` 构建（`refresh` / `compile` / `pack`，选择源文件之后）生成一个新文件，完整记录构建信息并 tee 到控制台。
+- **编译阶段日志**：`build_<module>_<HH_mm_ss>.log`，每次由 `build.bat` 进入构建编排器（`refresh` / `compile` / `pack`，选择源文件之后）生成一个新文件，完整记录构建信息并 tee 到控制台；`uv` 返回后、`pause` 前默认再次回显完整日志，设置 `RPC_BUILD_ECHO_LOG=0` 可关闭成功构建的回显；构建失败时仍强制回显完整日志。
 - **运行阶段日志**：`runtime_<module>_<HH_mm_ss>.log`，每次 C# `StdioRpcClient.Start()` 启动尝试生成一个新文件（包括 `Restart`、超时自动重启、启动失败或 breaker 阻止启动），采用 JSON Lines，只记录重要生命周期事件、严重 RPC 错误和业务显式写入的日志。
 - 同一秒内如果文件名已存在，追加 `_1`、`_2` 等后缀，不覆盖已有日志；源文件选择前的项目根/配置错误只显示控制台。
 

@@ -1,3 +1,6 @@
 {
-  "outputRoot": "I:\\WoLei\\python-csharp-rpc-bridge\\examples\\out"
+  "outputRoot": [
+    "I:\\WoLei\\python-csharp-rpc-bridge\\examples\\out",
+    "E:\\personal\\xqk\\python-csharp-rpc-bridge\\examples\\out"
+  ]
 }

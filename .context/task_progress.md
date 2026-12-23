@@ -100,3 +100,9 @@
 - 删除旧 `wrapperSources` 自动包装注入与 `tee_log.py`；`sample.py`、`mes_api.py`、`clac.py` 位于 `examples/generation/modules/`，`sample_demo.py` 位于 `examples/python/`。
 - 同步更新 CI、README、需求说明、项目介绍、AI 规范、GLOSSARY、ADR 0007 和自动化测试；重新生成 `examples/generation/sample/generated` 与 `examples/generation/demo/generated`。
 - 验证：`pytest -q` 115 passed；按 CI 命令生成 artifact 后 `git status --porcelain` 无变更；C# 桥接库与示例编译通过（0 warnings/errors）。
+
+## 修复示例调用与运行时 Python 诊断（2026-12-23）
+
+- `examples/csharp/Program.cs` 中的 MES 示例调用改为 `Py.Mes_api.Mes_api_Functions.*`，与当前 `build.json` 中 `useProject: demo` 和 `modules/mes_api.py` 命名一致。
+- 诊断 `The Python backend is not running`：最新 runtime 日志显示 `executable: python`，系统 Python 缺少 `python_csharp_rpc_bridge` 模块导致后端启动后立即 EOF；设置 `RPC_PROJECT_ROOT` 或 `PYF_PYTHON` 指向项目 `.venv\Scripts\python.exe` 后正常。
+- 验证：`pytest -q` 115 passed；`dotnet build examples/csharp/SampleExample.csproj -c Release` 0 warnings/errors。

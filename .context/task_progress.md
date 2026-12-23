@@ -82,3 +82,10 @@
 - 补齐测试：`tests\test_build_cli.py` 覆盖备份命名、日志命名、输出根/模式/模块选择、暂存替换、日志 pointer、CRLF 输出与跳过 Nuitka 构建产物；`tests\test_build_config.py` 覆盖多输出根配置；sample 相关测试改用临时合法模块，避免受工作区 `sample.py` 状态影响。
 - 用户侧：`examples\generation\sample.py` 为 requests 版本并包含 `random_num_out` / `Ref` 改动；`sample_demo.py` 的手动演示代码修正为 `data: Ref[float] = Ref(1.0)`，直接运行成功；`sample_demo.py` 仍在 `examples\generation` 下，build.bat 会把它列为可选模块。
 - 验证：`uv run --locked --project . python -m pytest -q` -> 87 passed；`build.bat` 在 `%TEMP%` + `RPC_PROJECT_ROOT` 下 compile 冒烟通过；失败路径 `RPC_BUILD_ECHO_LOG=0` 验证仍回显完整 `WinError 3` 日志且日志无裸 LF；`uv build --wheel` 成功且 wheel 包含完整 `python_csharp_rpc_bridge.build` 包。
+
+## %RPC_PROJECT_ROOT% 占位符支持与 build.json 更新（本轮）
+- `src\python_csharp_rpc_bridge\build\config.py`：`read_output_roots(config_file, project_root=None)` 新增项目根参数；支持大小写不敏感的 `%RPC_PROJECT_ROOT%` 占位符，在绝对路径校验/规范化/去重前展开；未传项目根时回退读取 `RPC_PROJECT_ROOT` 环境变量；无法解析时明确报 `[RPC-BUILD-CONFIG] %RPC_PROJECT_ROOT% cannot be resolved...`；`--project-root` 加入配置 CLI。
+- `src\python_csharp_rpc_bridge\build\cli.py`：将 `build.bat` 传入的 `project_root` 传给 `read_output_roots()`，使无环境变量时也能展开占位符。
+- `examples\generation\build.json`：第二个输出根改为 `%RPC_PROJECT_ROOT%\examples\out`（保留第一个 I: 路径）。
+- 同步 README、GLOSSARY、需求说明、项目介绍、AI 生成规范，并补充 `tests\test_build_config.py` 与 `tests\test_build_cli.py` 的占位符/环境变量/CLI 集成测试；sample 的生成 Python 源文件与 meta.json 同步更新。
+- 验证：`uv run --locked --project . python -m pytest -q` -> 92 passed；`python -m python_csharp_rpc_bridge.build.config --project-root E:\personal\xqk\python-csharp-rpc-bridge examples\generation\build.json` 输出 I:\... 与 E:\... 两个根；不传项目根且无环境变量时返回明确错误。

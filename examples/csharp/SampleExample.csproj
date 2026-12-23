@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
     <PyfOutputDir Condition="'$(PyfOutputDir)' == ''">..\..\examples\out</PyfOutputDir>
-    <PyfModuleName Condition="'$(PyfModuleName)' == ''">sample</PyfModuleName>
+    <PyfModuleName Condition="'$(PyfModuleName)' == ''">demo</PyfModuleName>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="All" />

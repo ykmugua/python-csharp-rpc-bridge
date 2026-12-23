@@ -15,20 +15,6 @@ BASE_TYPES = {"int", "float", "str", "bool", "datetime"}
 MAX_DTO_DEPTH = 3
 MAX_ARRAY_RANK = 2
 NAME_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-CSHARP_KEYWORDS = {
-    "abstract", "as", "base", "bool", "break", "byte", "case", "catch",
-    "char", "checked", "class", "const", "continue", "decimal", "default",
-    "delegate", "do", "double", "else", "enum", "event", "explicit",
-    "extern", "false", "finally", "fixed", "float", "for", "foreach",
-    "goto", "if", "implicit", "in", "int", "interface", "internal", "is",
-    "lock", "long", "namespace", "new", "null", "object", "operator", "out",
-    "override", "params", "private", "protected", "public", "readonly", "ref",
-    "return", "sbyte", "sealed", "short", "sizeof", "stackalloc", "static",
-    "string", "struct", "switch", "this", "throw", "true", "try", "typeof",
-    "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual",
-    "void", "volatile", "while",
-}
-
 
 def _ann_to_str(node: ast.expr | None) -> str | None:
     if node is None:
@@ -47,7 +33,10 @@ def _check_name(name: str, where: str, node: Any | None = None) -> None:
         raise ScanError(f"{where}: Python keyword {name!r} is not allowed", node=node)
 
 
-def _list_rank(node: ast.expr | None) -> int | None:
+def _list_rank(
+    node: ast.expr | None,
+    dto_names: set[str] | None = None,
+) -> int | None:
     if not (
         isinstance(node, ast.Subscript)
         and isinstance(node.value, ast.Name)
@@ -55,9 +44,11 @@ def _list_rank(node: ast.expr | None) -> int | None:
     ):
         return None
     inner = node.slice
-    if isinstance(inner, ast.Name) and inner.id in BASE_TYPES:
+    if isinstance(inner, ast.Name) and (
+        inner.id in BASE_TYPES or (dto_names is not None and inner.id in dto_names)
+    ):
         return 1
-    rank = _list_rank(inner)
+    rank = _list_rank(inner, dto_names)
     if rank is None:
         return None
     return rank + 1
@@ -128,18 +119,25 @@ def _check_ann(
                 "parameterized dict annotations are removed; use a DTO or str.",
                 node=node,
             )
-    rank = _list_rank(ann_node)
-    if rank in (1, 2):
+    rank = _list_rank(ann_node, dto_names)
+    if rank is not None:
+        if rank > MAX_ARRAY_RANK:
+            raise ScanError(
+                f"[RPC-SCAN-ARRAY-RANK] {where}: unsupported array rank {rank}; "
+                "only rank 1 and rank 2 are supported",
+                node=node,
+            )
+        leaf = _annotation_leaf_type(ann)
+        if dto_names and leaf in dto_names and rank > 1:
+            raise ScanError(
+                f"[RPC-SCAN-DTO-ARRAY] {where}: nested DTO arrays are not supported; "
+                "only one-dimensional list[DTO] is allowed",
+                node=node,
+            )
         return ann
-    if rank is not None and rank > MAX_ARRAY_RANK:
-        raise ScanError(
-            f"[RPC-SCAN-ARRAY-RANK] {where}: unsupported array rank {rank}; "
-            "only rank 1 and rank 2 are supported",
-            node=node,
-        )
     if dto_names and isinstance(ann_node, ast.Name) and ann_node.id in dto_names:
         return ann
-    allowed = f"{sorted(ALLOWED)}, list[<scalar>], list[list[<scalar>]], or a DTO class name"
+    allowed = f"{sorted(ALLOWED)}, list[<scalar>], list[<DTO>], list[list[<scalar>]], or a DTO class name"
     raise ScanError(
         f"[RPC-SCAN-TYPE] {where}: unsupported annotation {ann!r}; allowed: {allowed}",
         node=node,
@@ -337,13 +335,13 @@ def _check_func(
 def _validate_function_names(functions: list[dict[str, Any]], where: str) -> None:
     seen: set[str] = set()
     for fn in functions:
-        generated = fn["name"][0].upper() + fn["name"][1:] + "_pyf"
-        if generated in seen:
+        name = fn["name"]
+        if name in seen:
             raise ScanError(
-                f"{where}: generated C# method name collision: {generated}",
+                f"{where}: duplicate RPC method name: {name}",
                 node=fn.get("_node"),
             )
-        seen.add(generated)
+        seen.add(name)
 
 
 def _validate_dto_usage(
@@ -357,8 +355,12 @@ def _validate_dto_usage(
     leaf = _annotation_leaf_type(annotation)
     if leaf not in dto_names:
         return
-    if _annotation_rank(annotation) > 0:
-        raise ScanError(f"[RPC-SCAN-DTO-ARRAY] {where}: DTO arrays are not supported", node=node)
+    if _annotation_rank(annotation) > 1:
+        raise ScanError(
+            f"[RPC-SCAN-DTO-ARRAY] {where}: nested DTO arrays are not supported; "
+            "only one-dimensional list[DTO] is allowed",
+            node=node,
+        )
     stack: list[tuple[str, int, tuple[str, ...]]] = [(leaf, 1, (leaf,))]
     while stack:
         name, depth, path = stack.pop()
@@ -382,28 +384,90 @@ def _validate_dto_usage(
             stack.append((field_leaf, depth + 1, path + (field_leaf,)))
 
 
+def _all_assignment_value(node: ast.stmt) -> tuple[bool, ast.expr | None]:
+    if isinstance(node, ast.Assign):
+        targets = [target for target in node.targets if isinstance(target, ast.Name) and target.id == "__all__"]
+        if not targets:
+            return False, None
+        if len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+            raise ScanError("[RPC-SCAN-ALL] __all__ must be assigned directly as a name.", node=node)
+        return True, node.value
+    if (
+        isinstance(node, ast.AnnAssign)
+        and isinstance(node.target, ast.Name)
+        and node.target.id == "__all__"
+    ):
+        return True, node.value
+    return False, None
+
+
+def _extract_all(tree: ast.Module) -> set[str] | None:
+    exported: set[str] | None = None
+    for node in tree.body:
+        is_all, value = _all_assignment_value(node)
+        if not is_all:
+            continue
+        if exported is not None:
+            raise ScanError("[RPC-SCAN-ALL] __all__ must be assigned only once.", node=node)
+        if value is None or not isinstance(value, (ast.List, ast.Tuple)):
+            raise ScanError("[RPC-SCAN-ALL] __all__ must be a list or tuple of names.", node=node)
+        names: list[str] = []
+        for element in value.elts:
+            if not isinstance(element, ast.Constant) or not isinstance(element.value, str):
+                raise ScanError("[RPC-SCAN-ALL] __all__ must contain only string literals.", node=element)
+            _check_name(element.value, "__all__ entry", element)
+            names.append(element.value)
+        if len(names) != len(set(names)):
+            raise ScanError("[RPC-SCAN-ALL] __all__ contains duplicate names.", node=node)
+        exported = set(names)
+    return exported
+
+
 def _scan_tree(src: str, tree: ast.Module) -> dict[str, Any]:
+    exported_names = _extract_all(tree)
+    top_level_functions = {
+        node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    top_level_classes = {node.name for node in tree.body if isinstance(node, ast.ClassDef)}
+    if exported_names is not None:
+        unknown = sorted(exported_names - top_level_functions - top_level_classes)
+        if unknown:
+            raise ScanError(
+                f"[RPC-SCAN-ALL] __all__ entries must be top-level functions or classes: {', '.join(unknown)}",
+                node=tree.body[0] if tree.body else None,
+            )
+
+    def is_exported(name: str) -> bool:
+        if exported_names is not None:
+            return name in exported_names
+        return not name.startswith("_")
+
     function_nodes: list[ast.FunctionDef] = []
     raw_classes: list[dict[str, Any]] = []
     for node in tree.body:
+        if _all_assignment_value(node)[0]:
+            continue
         if isinstance(node, ast.Import):
             if any(alias.name.split(".", 1)[0] in {"asyncio", "threading", "concurrent", "socket"} for alias in node.names):
                 raise ScanError("asyncio, threads, and sockets are not supported", node=node)
             continue
         if isinstance(node, ast.ImportFrom):
-            if node.level:
-                raise ScanError("relative imports are not supported in a standalone backend", node=node)
             if node.module and node.module.split(".", 1)[0] in {"asyncio", "threading", "concurrent", "socket"}:
                 raise ScanError("asyncio, threads, and sockets are not supported", node=node)
             continue
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
             continue
         if isinstance(node, ast.FunctionDef):
-            function_nodes.append(node)
+            if is_exported(node.name):
+                function_nodes.append(node)
             continue
         if isinstance(node, ast.AsyncFunctionDef):
-            raise ScanError("async functions are not supported", node=node)
+            if is_exported(node.name):
+                raise ScanError("async functions are not supported", node=node)
+            continue
         if isinstance(node, ast.ClassDef):
+            if not is_exported(node.name):
+                continue
             _check_name(node.name, f"line {node.lineno} class", node)
             if node.bases or node.keywords or node.decorator_list:
                 raise ScanError(
@@ -457,7 +521,7 @@ def _scan_tree(src: str, tree: ast.Module) -> dict[str, Any]:
             })
             continue
         raise ScanError(
-            "[RPC-SCAN-MODULE-LEVEL] Only module docstrings, imports, functions, and classes "
+            "[RPC-SCAN-MODULE-LEVEL] Only module docstrings, imports, __all__, functions, and classes "
             "are allowed at module level; module-level variables and executable statements are "
             "forbidden. Move executable code into a function or a separate script.",
             node=node,
@@ -542,20 +606,21 @@ def _scan_tree(src: str, tree: ast.Module) -> dict[str, Any]:
     _validate_function_names(functions, "module")
     for cls in classes:
         _validate_function_names(cls["methods"], cls["name"])
-    reserved = {"__ping", "__instance"}
-    for fn in functions:
-        if fn["name"] in reserved:
-            raise ScanError(fn["name"] + ": RPC method name is reserved", node=fn.get("_node"))
+
     class_names: set[str] = set()
+    generated_class_names: dict[str, str] = {}
     for cls in classes:
         if cls["name"] in class_names:
             raise ScanError(f"duplicate class name: {cls['name']}", node=cls.get("_node"))
         class_names.add(cls["name"])
-        if cls["name"] in CSHARP_KEYWORDS:
+        generated_name = cls["name"][0].upper() + cls["name"][1:]
+        if generated_name in generated_class_names:
             raise ScanError(
-                f"{cls['name']}: C# keyword class names are not supported",
+                f"[RPC-SCAN-CS-NAME] C# class name collision after capitalization: "
+                f"{cls['name']!r} and {generated_class_names[generated_name]!r} both become {generated_name!r}",
                 node=cls.get("_node"),
             )
+        generated_class_names[generated_name] = cls["name"]
 
     for fn in functions:
         fn.pop("_node", None)
@@ -578,7 +643,6 @@ def _scan_tree(src: str, tree: ast.Module) -> dict[str, Any]:
         "dtos": [cls for cls in classes if cls["name"] in dto_names],
         "source_hash": hashlib.sha256(src.encode("utf-8")).hexdigest(),
     }
-
 
 def scan_module(business_py: Path) -> dict[str, Any]:
     source_path = business_py.resolve()

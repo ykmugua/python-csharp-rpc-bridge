@@ -1,11 +1,11 @@
-﻿import json
+import json
 import struct
 import subprocess
 import sys
 from pathlib import Path
 
+from python_csharp_rpc_bridge.build.discovery import copy_project_modules, scan_project
 from python_csharp_rpc_bridge.build.rpc_gen import gen_rpc_server
-from python_csharp_rpc_bridge.build.scanner import scan_module
 
 
 def _send(process, request):
@@ -20,40 +20,58 @@ def _send(process, request):
     return json.loads(response)
 
 
-def _start(business):
-    server = gen_rpc_server(scan_module(business), business, business.parent / "backend")
-    return subprocess.Popen(
+def _prepare_backend(tmp_path, module_name, source):
+    generation_dir = tmp_path / "generation"
+    package = generation_dir / "modules"
+    package.mkdir(parents=True, exist_ok=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / f"{module_name}.py").write_text(source, encoding="utf-8")
+    backend_dir = tmp_path / "backend"
+    scanned = scan_project(generation_dir, ["modules/*.py"])
+    server = gen_rpc_server("sample", scanned, backend_dir)
+    copy_project_modules(generation_dir, scanned, backend_dir)
+    return backend_dir, server
+
+
+def _start(tmp_path, module_name, source):
+    backend_dir, server = _prepare_backend(tmp_path, module_name, source)
+    process = subprocess.Popen(
         [sys.executable, str(server)],
+        cwd=backend_dir,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
     )
+    return process
 
 
 def test_generated_rpc_server_dispatches_and_isolates_class_instances(tmp_path):
     source = Path("tests/fixtures/business.py").read_text(encoding="utf-8")
-    business = tmp_path / "business.py"
-    business.write_text(source, encoding="utf-8")
-    process = _start(business)
+    process = _start(tmp_path, "business", source)
     try:
         assert _send(process, {"id": 1, "method": "__ping", "params": {}})["result"] == {"ok": True}
-        assert _send(process, {"id": 2, "method": "add", "params": {"a": 2, "b": 3}})["result"] == 5
-        assert _send(process, {"id": 3, "method": "summarize", "params": {"values": [1, 2, 3]}})["result"] == [1, 2, 3]
+        assert _send(process, {"id": 2, "method": "modules.business.add", "params": {"a": 2, "b": 3}})["result"] == 5
+        assert _send(process, {"id": 3, "method": "modules.business.summarize", "params": {"values": [1, 2, 3]}})["result"] == [1, 2, 3]
         for instance_id in ["first", "second"]:
             assert _send(process, {
                 "id": 4,
                 "method": "__instance",
-                "params": {"class_name": "TextProcessor", "instance_id": instance_id, "init_params": {"lang": instance_id, "verbose": instance_id == "first"}},
+                "params": {
+                    "module_name": "modules.business",
+                    "class_name": "TextProcessor",
+                    "instance_id": instance_id,
+                    "init_params": {"lang": instance_id, "verbose": instance_id == "first"},
+                },
             })["result"] is None
         assert _send(process, {
             "id": 5,
-            "method": "TextProcessor.normalize",
+            "method": "modules.business.TextProcessor.normalize",
             "instance_id": "first",
             "params": {"text": "  hi  there "},
         })["result"] == "[first] hi there"
         assert _send(process, {
             "id": 6,
-            "method": "TextProcessor.get_calls",
+            "method": "modules.business.TextProcessor.get_calls",
             "instance_id": "second",
             "params": {},
         })["result"] == 0
@@ -63,24 +81,24 @@ def test_generated_rpc_server_dispatches_and_isolates_class_instances(tmp_path):
 
 
 def test_generated_rpc_server_round_trips_arrays(tmp_path):
-    business = tmp_path / "arrays.py"
-    business.write_text(
+    process = _start(
+        tmp_path,
+        "arrays",
         "def echo_ints(values: list[int]) -> list[int]:\n    return values\n\n"
         "def echo_matrix(values: list[list[int]]) -> list[list[int]]:\n    return values\n",
-        encoding="utf-8",
     )
-    process = _start(business)
     try:
-        assert _send(process, {"id": 1, "method": "echo_ints", "params": {"values": [1, 2]}})["result"] == [1, 2]
-        assert _send(process, {"id": 2, "method": "echo_matrix", "params": {"values": [[1, 2], [3]]}})["result"] == [[1, 2], [3]]
+        assert _send(process, {"id": 1, "method": "modules.arrays.echo_ints", "params": {"values": [1, 2]}})["result"] == [1, 2]
+        assert _send(process, {"id": 2, "method": "modules.arrays.echo_matrix", "params": {"values": [[1, 2], [3]]}})["result"] == [[1, 2], [3]]
     finally:
         process.terminate()
         process.wait(timeout=5)
 
 
 def test_generated_rpc_server_round_trips_dto_and_datetime(tmp_path):
-    business = tmp_path / "dtos.py"
-    business.write_text(
+    process = _start(
+        tmp_path,
+        "dtos",
         "from datetime import datetime\n\n"
         "class Point:\n"
         "    def __init__(self, x: int, at: datetime) -> None:\n"
@@ -90,35 +108,66 @@ def test_generated_rpc_server_round_trips_dto_and_datetime(tmp_path):
         "    return Point(x, datetime.fromisoformat('2026-01-02T03:04:05'))\n\n"
         "def read_point(value: Point) -> int:\n"
         "    return value.x\n",
-        encoding="utf-8",
     )
-    process = _start(business)
     try:
-        point = _send(process, {"id": 1, "method": "make_point", "params": {"x": 7}})["result"]
+        point = _send(process, {"id": 1, "method": "modules.dtos.make_point", "params": {"x": 7}})["result"]
         assert point == {"x": 7, "at": "2026-01-02T03:04:05"}
-        assert _send(process, {"id": 2, "method": "read_point", "params": {"value": point}})["result"] == 7
+        assert _send(process, {"id": 2, "method": "modules.dtos.read_point", "params": {"value": point}})["result"] == 7
     finally:
         process.terminate()
         process.wait(timeout=5)
 
 
+def test_generated_rpc_server_round_trips_dto_arrays(tmp_path):
+    process = _start(
+        tmp_path,
+        "dto_arrays",
+        "from python_csharp_rpc_bridge import Ref\n\n"
+        "class Item:\n"
+        "    def __init__(self, name: str, qty: int) -> None:\n"
+        "        self.name: str = name\n"
+        "        self.qty: int = qty\n\n"
+        "class Bag:\n"
+        "    def __init__(self, items: list[Item]) -> None:\n"
+        "        self.items: list[Item] = items\n\n"
+        "def echo_items(items: list[Item]) -> list[Item]:\n"
+        "    return items\n\n"
+        "def make_bag(items: list[Item]) -> Bag:\n"
+        "    return Bag(items)\n\n"
+        "def read_bag(bag: Bag) -> list[Item]:\n"
+        "    return bag.items\n\n"
+        "def append_item(items: Ref[list[Item]]) -> None:\n"
+        "    items.value.append(Item('new', 3))\n",
+    )
+    try:
+        items = [{"name": "a", "qty": 1}, {"name": "b", "qty": 2}]
+        assert _send(process, {"id": 1, "method": "modules.dto_arrays.echo_items", "params": {"items": items}})["result"] == items
+        bag = _send(process, {"id": 2, "method": "modules.dto_arrays.make_bag", "params": {"items": items}})["result"]
+        assert bag == {"items": items}
+        assert _send(process, {"id": 3, "method": "modules.dto_arrays.read_bag", "params": {"bag": bag}})["result"] == items
+        appended = _send(process, {"id": 4, "method": "modules.dto_arrays.append_item", "params": {"items": items}})
+        assert appended["result"] is None
+        assert appended["outputs"] == {"items": items + [{"name": "new", "qty": 3}]}
+    finally:
+        process.terminate()
+        process.wait(timeout=5)
 
 
 def test_generated_rpc_server_emits_business_log_with_request_context(tmp_path):
-    business = tmp_path / "logged.py"
-    business.write_text(
+    backend_dir, server = _prepare_backend(
+        tmp_path,
+        "logged",
         "from python_csharp_rpc_bridge import log_info\n\n"
         "def run(value: int) -> int:\n"
         "    log_info('inside business', value=value)\n"
         "    return value + 1\n",
-        encoding="utf-8",
     )
-    server = gen_rpc_server(scan_module(business), business, tmp_path / "backend")
-    request = {"id": 17, "method": "run", "params": {"value": 5}}
+    request = {"id": 17, "method": "modules.logged.run", "params": {"value": 5}}
     payload = json.dumps(request).encode("utf-8")
     frame = struct.pack("<I", len(payload)) + payload
     result = subprocess.run(
         [sys.executable, str(server)],
+        cwd=backend_dir,
         input=frame,
         capture_output=True,
         timeout=10,
@@ -132,16 +181,17 @@ def test_generated_rpc_server_emits_business_log_with_request_context(tmp_path):
     assert business_lines
     record = business_lines[0]
     assert record["source"] == "business"
-    assert record["module"] == "logged"
+    assert record["module"] == "sample"
     assert record["request_id"] == 17
-    assert record["method"] == "run"
+    assert record["method"] == "modules.logged.run"
     assert record["message"] == "inside business"
     assert record["fields"] == {"value": 5}
 
 
 def test_generated_rpc_server_round_trips_ref_and_out(tmp_path):
-    business = tmp_path / "refs.py"
-    business.write_text(
+    process = _start(
+        tmp_path,
+        "refs",
         "from python_csharp_rpc_bridge import Ref, Out\n\n"
         "def swap(a: Ref[int], b: Ref[int]) -> None:\n"
         "    temp = a.value\n"
@@ -156,23 +206,21 @@ def test_generated_rpc_server_round_trips_ref_and_out(tmp_path):
         "        return False\n\n"
         "def missing_out(value: Out[int]) -> bool:\n"
         "    return True\n",
-        encoding="utf-8",
     )
-    process = _start(business)
     try:
-        swapped = _send(process, {"id": 1, "method": "swap", "params": {"a": 1, "b": 2}})
+        swapped = _send(process, {"id": 1, "method": "modules.refs.swap", "params": {"a": 1, "b": 2}})
         assert swapped["result"] is None
         assert swapped["outputs"] == {"a": 2, "b": 1}
 
-        parsed = _send(process, {"id": 2, "method": "try_parse", "params": {"text": "42"}})
+        parsed = _send(process, {"id": 2, "method": "modules.refs.try_parse", "params": {"text": "42"}})
         assert parsed["result"] is True
         assert parsed["outputs"] == {"result": 42}
 
-        failed = _send(process, {"id": 3, "method": "try_parse", "params": {"text": "bad"}})
+        failed = _send(process, {"id": 3, "method": "modules.refs.try_parse", "params": {"text": "bad"}})
         assert failed["result"] is False
         assert failed["outputs"] == {"result": 0}
 
-        missing = _send(process, {"id": 4, "method": "missing_out", "params": {}})
+        missing = _send(process, {"id": 4, "method": "modules.refs.missing_out", "params": {}})
         assert missing["error"]["type"] == "OutputNotAssigned"
     finally:
         process.terminate()

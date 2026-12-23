@@ -1,4 +1,5 @@
 """Generated single-threaded framed-JSON RPC server; do not edit."""
+import importlib
 import json
 import struct
 import sys
@@ -18,13 +19,15 @@ except ImportError:
 
 
 MAX_FRAME = 64 * 1024 * 1024
-MODULE_NAME = "__MODULE_NAME__"
+PROJECT_NAME = "__PROJECT_NAME__"
 INTERFACE = json.loads(r'''__INTERFACE_JSON__''')
 INSTANCES = {}
+MODULES = {}
 _FRAME_OUT = sys.stdout.buffer
 
 sys.stdout = sys.stderr
-import __BUSINESS_MODULE__ as BUSINESS
+for _module_name in INTERFACE["modules"]:
+    MODULES[_module_name] = importlib.import_module(_module_name)
 
 
 def _read_exact(size):
@@ -87,7 +90,18 @@ def _leaf_type(annotation):
     return annotation
 
 
-def _decode_value(value, annotation):
+def _module_info(module_name):
+    info = INTERFACE["modules"].get(module_name)
+    if info is None:
+        raise KeyError(f"unknown module: {module_name}")
+    return info
+
+
+def _dto_fields(module_name, dto_name):
+    return _module_info(module_name).get("dtos", {}).get(dto_name)
+
+
+def _decode_value(value, annotation, module_name):
     if annotation in {"int", "float", "str", "bool"} or value is None:
         return value
     if annotation == "datetime":
@@ -96,19 +110,23 @@ def _decode_value(value, annotation):
         return datetime.fromisoformat(value)
     if annotation and _annotation_rank(annotation) > 0:
         inner = annotation[5:-1]
-        return [_decode_value(item, inner) for item in value]
+        return [_decode_value(item, inner, module_name) for item in value]
     leaf = _leaf_type(annotation) if annotation else ""
-    if leaf in INTERFACE.get("dtos", {}):
+    dto = _dto_fields(module_name, leaf)
+    if dto is not None:
         if not isinstance(value, dict):
             raise TypeError(f"{leaf} must be a JSON object")
-        cls = getattr(BUSINESS, leaf)
-        fields = INTERFACE["dtos"][leaf]["fields"]
-        kwargs = {name: _decode_value(value.get(name), field_ann) for name, field_ann in fields.items()}
+        cls = getattr(MODULES[module_name], leaf)
+        fields = dto["fields"]
+        kwargs = {
+            name: _decode_value(value.get(name), field_ann, module_name)
+            for name, field_ann in fields.items()
+        }
         return cls(**kwargs)
     return value
 
 
-def _encode_value(value, annotation):
+def _encode_value(value, annotation, module_name):
     if annotation in {"int", "float", "str", "bool"} or value is None:
         return value
     if annotation == "datetime":
@@ -117,27 +135,28 @@ def _encode_value(value, annotation):
         return value
     if annotation and annotation.startswith("list[") and annotation.endswith("]"):
         inner = annotation[5:-1]
-        return [_encode_value(item, inner) for item in value]
+        return [_encode_value(item, inner, module_name) for item in value]
     leaf = _leaf_type(annotation) if annotation else ""
-    if leaf in INTERFACE.get("dtos", {}):
-        fields = INTERFACE["dtos"][leaf]["fields"]
+    dto = _dto_fields(module_name, leaf)
+    if dto is not None:
+        fields = dto["fields"]
         return {
-            name: _encode_value(getattr(value, name), field_ann)
+            name: _encode_value(getattr(value, name), field_ann, module_name)
             for name, field_ann in fields.items()
         }
     return value
 
 
-def _decode_params(params, signature):
+def _decode_params(params, signature, module_name):
     result = {}
     items = signature.get("params", signature.get("init_params", []))
     by_name = {p["name"]: p["annotation"] for p in items}
     for name, value in params.items():
-        result[name] = _decode_value(value, by_name[name]) if name in by_name else value
+        result[name] = _decode_value(value, by_name[name], module_name) if name in by_name else value
     return result
 
 
-def _prepare_call_params(params, signature):
+def _prepare_call_params(params, signature, module_name):
     kwargs = {}
     output_params = []
     for param in signature.get("params", []):
@@ -151,7 +170,7 @@ def _prepare_call_params(params, signature):
             if direction == "ref":
                 raise ValueError(f"missing ref parameter: {name}")
             continue
-        value = _decode_value(params[name], param["annotation"])
+        value = _decode_value(params[name], param["annotation"], module_name)
         if direction == "ref":
             kwargs[name] = Ref(value)
             output_params.append(param)
@@ -160,7 +179,7 @@ def _prepare_call_params(params, signature):
     return kwargs, output_params
 
 
-def _collect_outputs(kwargs, output_params):
+def _collect_outputs(kwargs, output_params, module_name):
     outputs = {}
     for param in output_params:
         name = param["name"]
@@ -171,8 +190,27 @@ def _collect_outputs(kwargs, output_params):
             value = wrapper.value
         else:
             value = wrapper.value
-        outputs[name] = _encode_value(value, param["annotation"])
+        outputs[name] = _encode_value(value, param["annotation"], module_name)
     return outputs
+
+
+def _split_method(method):
+    for module_name in sorted(INTERFACE["modules"], key=len, reverse=True):
+        prefix = module_name + "."
+        if method.startswith(prefix):
+            return module_name, method[len(prefix):]
+    return None, None
+
+
+def _class_info(module_name, class_name):
+    module_info = INTERFACE["modules"].get(module_name)
+    if module_info is None:
+        return None
+    return module_info["classes"].get(class_name)
+
+
+def _instance_key(module_name, class_name, instance_id):
+    return module_name, class_name, instance_id
 
 
 def _handle(request):
@@ -188,94 +226,114 @@ def _handle(request):
         if method == "__ping":
             return {"id": request_id, "result": {"ok": True}}
         if method == "__instance":
+            module_name = params.get("module_name")
             class_name = params.get("class_name")
             instance_id = params.get("instance_id")
-            if class_name not in INTERFACE["classes"]:
-                return _error(request_id, "NoSuchClass", str(class_name))
+            if not isinstance(module_name, str):
+                return _error(request_id, "InvalidRequest", "module_name must be a string")
+            if not isinstance(class_name, str):
+                return _error(request_id, "InvalidRequest", "class_name must be a string")
+            class_info = _class_info(module_name, class_name)
+            if class_info is None:
+                return _error(request_id, "NoSuchClass", f"{module_name}.{class_name}")
             if not isinstance(instance_id, str) or not instance_id:
                 return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
-            key = (class_name, instance_id)
+            key = _instance_key(module_name, class_name, instance_id)
             if key in INSTANCES:
-                return _error(request_id, "AlreadyInitialized", f"{class_name}:{instance_id}")
+                return _error(request_id, "AlreadyInitialized", f"{module_name}.{class_name}:{instance_id}")
             init_params = params.get("init_params", {})
             if not isinstance(init_params, dict):
                 return _error(request_id, "InvalidRequest", "init_params must be a JSON object")
-            init_params = _decode_params(init_params, INTERFACE["classes"][class_name])
-            cls = getattr(BUSINESS, class_name)
+            init_params = _decode_params(init_params, class_info, module_name)
+            cls = getattr(MODULES[module_name], class_name)
             INSTANCES[key] = cls(**init_params)
             return {"id": request_id, "result": None}
         if method == "__dispose_instance":
+            module_name = params.get("module_name")
             class_name = params.get("class_name")
             instance_id = params.get("instance_id")
-            if class_name not in INTERFACE["classes"]:
-                return _error(request_id, "NoSuchClass", str(class_name))
+            if not isinstance(module_name, str) or not isinstance(class_name, str):
+                return _error(request_id, "InvalidRequest", "module_name and class_name must be strings")
             if not isinstance(instance_id, str) or not instance_id:
                 return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
-            key = (class_name, instance_id)
+            key = _instance_key(module_name, class_name, instance_id)
             if key not in INSTANCES:
-                return _error(request_id, "NoSuchInstance", f"{class_name}:{instance_id}")
+                return _error(request_id, "NoSuchInstance", f"{module_name}.{class_name}:{instance_id}")
             del INSTANCES[key]
             return {"id": request_id, "result": None}
         if method in {"__get_member", "__set_member"}:
+            module_name = params.get("module_name")
             class_name = params.get("class_name")
             member_name = params.get("member_name")
+            if not isinstance(module_name, str):
+                return _error(request_id, "InvalidRequest", "module_name must be a string")
             if not isinstance(class_name, str):
                 return _error(request_id, "InvalidRequest", "class_name must be a string")
             if not isinstance(member_name, str):
                 return _error(request_id, "InvalidRequest", "member_name must be a string")
-            class_info = INTERFACE["classes"].get(class_name)
+            class_info = _class_info(module_name, class_name)
             if class_info is None:
-                return _error(request_id, "NoSuchClass", str(class_name))
+                return _error(request_id, "NoSuchClass", f"{module_name}.{class_name}")
             if member_name not in class_info["members"]:
                 return _error(request_id, "NoSuchMember", str(member_name))
             if method == "__set_member" and member_name not in class_info["writable_members"]:
-                return _error(request_id, "ReadOnlyMember", f"{class_name}.{member_name}")
+                return _error(request_id, "ReadOnlyMember", f"{module_name}.{class_name}.{member_name}")
             instance_id = request.get("instance_id")
             if not isinstance(instance_id, str) or not instance_id:
                 return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
-            instance = INSTANCES.get((class_name, instance_id))
+            instance = INSTANCES.get(_instance_key(module_name, class_name, instance_id))
             if instance is None:
-                return _error(request_id, "NotInitialized", f"{class_name}:{instance_id}")
+                return _error(request_id, "NotInitialized", f"{module_name}.{class_name}:{instance_id}")
             annotation = class_info["members"][member_name]
             if method == "__get_member":
-                return {"id": request_id, "result": _encode_value(getattr(instance, member_name), annotation)}
+                return {
+                    "id": request_id,
+                    "result": _encode_value(getattr(instance, member_name), annotation, module_name),
+                }
             if "value" not in params:
                 return _error(request_id, "InvalidRequest", "value is required")
-            setattr(instance, member_name, _decode_value(params["value"], annotation))
+            setattr(instance, member_name, _decode_value(params["value"], annotation, module_name))
             return {"id": request_id, "result": None}
 
-        if method in INTERFACE["functions"]:
-            signature = INTERFACE["functions"][method]
-            call_params, output_params = _prepare_call_params(params, signature)
-            result = getattr(BUSINESS, method)(**call_params)
+        module_name, member_path = _split_method(method)
+        if module_name is None:
+            return _error(request_id, "NoSuchMethod", method)
+        module_info = INTERFACE["modules"][module_name]
+
+        if member_path in module_info["functions"]:
+            signature = module_info["functions"][member_path]
+            call_params, output_params = _prepare_call_params(params, signature, module_name)
+            result = getattr(MODULES[module_name], member_path)(**call_params)
             response = {
                 "id": request_id,
-                "result": _encode_value(result, signature["return_annotation"]),
+                "result": _encode_value(result, signature["return_annotation"], module_name),
             }
             if output_params:
-                response["outputs"] = _collect_outputs(call_params, output_params)
+                response["outputs"] = _collect_outputs(call_params, output_params, module_name)
             return response
-        if "." in method:
-            class_name, member = method.split(".", 1)
-            class_info = INTERFACE["classes"].get(class_name)
+
+        if "." in member_path:
+            class_name, member = member_path.split(".", 1)
+            class_info = module_info["classes"].get(class_name)
             if class_info is None or member not in class_info["methods"]:
                 return _error(request_id, "NoSuchMethod", method)
             instance_id = request.get("instance_id")
             if not isinstance(instance_id, str) or not instance_id:
                 return _error(request_id, "InvalidRequest", "instance_id must be a non-empty string")
-            instance = INSTANCES.get((class_name, instance_id))
+            instance = INSTANCES.get(_instance_key(module_name, class_name, instance_id))
             if instance is None:
-                return _error(request_id, "NotInitialized", f"{class_name}:{instance_id}")
+                return _error(request_id, "NotInitialized", f"{module_name}.{class_name}:{instance_id}")
             signature = class_info["methods"][member]
-            call_params, output_params = _prepare_call_params(params, signature)
+            call_params, output_params = _prepare_call_params(params, signature, module_name)
             result = getattr(instance, member)(**call_params)
             response = {
                 "id": request_id,
-                "result": _encode_value(result, signature["return_annotation"]),
+                "result": _encode_value(result, signature["return_annotation"], module_name),
             }
             if output_params:
-                response["outputs"] = _collect_outputs(call_params, output_params)
+                response["outputs"] = _collect_outputs(call_params, output_params, module_name)
             return response
+
         return _error(request_id, "NoSuchMethod", method)
     except OutputNotAssigned as exc:
         return _error(request_id, "OutputNotAssigned", str(exc), traceback.format_exc())
@@ -292,7 +350,7 @@ def main():
             token = set_log_context(
                 request_id=request.get("id"),
                 method=request.get("method") if isinstance(request.get("method"), str) else None,
-                module=MODULE_NAME,
+                module=PROJECT_NAME,
             )
             try:
                 response = _handle(request)

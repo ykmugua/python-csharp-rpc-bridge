@@ -4,10 +4,10 @@ using System;
 using System.Text.Json.Nodes;
 using ModulePlatform.PyfRpc;
 
-namespace ModulePlatform
+namespace ModulePlatform.PyfRpc
 {
-    /// <summary>Manages the Python backend for this module.</summary>
-    public static class SampleRuntime
+    /// <summary>Manages the Python backend for this target.</summary>
+    public static class Runtime
     {
         private static StdioRpcClient? _client;
         private static bool _started;
@@ -55,11 +55,12 @@ namespace ModulePlatform
             }
         }
 
-        internal static string CreateInstance(string className, JsonObject initParams)
+        internal static string CreateInstance(string moduleName, string className, JsonObject initParams)
         {
             var instanceId = Guid.NewGuid().ToString("N");
             Client.Invoke("__instance", new JsonObject
             {
+                ["module_name"] = moduleName,
                 ["class_name"] = className,
                 ["instance_id"] = instanceId,
                 ["init_params"] = initParams
@@ -67,9 +68,10 @@ namespace ModulePlatform
             return instanceId;
         }
 
-        internal static void DestroyInstance(string className, string instanceId) =>
+        internal static void DestroyInstance(string moduleName, string className, string instanceId) =>
             Client.Invoke("__dispose_instance", new JsonObject
             {
+                ["module_name"] = moduleName,
                 ["class_name"] = className,
                 ["instance_id"] = instanceId
             });
@@ -92,8 +94,8 @@ namespace ModulePlatform
             if (client is null)
             {
                 client = BackendLocator.CreateClient(
-                    "sample_rpc.exe",
-                    "sample_rpc_server.py",
+                    "demo_rpc.exe",
+                    "demo_rpc_server.py",
                     defaultTimeoutMs: _timeoutMs,
                     breakerThreshold: _breakerThreshold,
                     breakerWindow: TimeSpan.FromMilliseconds(_breakerWindowMs),

@@ -1,3 +1,13 @@
 {
-  "outputRoot": ["%RPC_PROJECT_ROOT%\\examples\\out"]
+  "useProject": "demo",
+  "projectList": [
+    {
+      "projectName": "demo",
+      "useModuleFilesList": ["modules/*.py"],
+      "outputPathList": [
+        "%RPC_PROJECT_ROOT%\\examples\\out",
+        "D:\\WoLei\\vetp\\workspace\\personal"
+      ]
+    }
+  ]
 }

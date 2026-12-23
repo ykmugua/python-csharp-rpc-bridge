@@ -1,150 +1,264 @@
-﻿import json
+import json
 from pathlib import Path
 
-from python_csharp_rpc_bridge.build.generator import build_module, main
-from python_csharp_rpc_bridge.build.cs_gen import gen_csharp
-from python_csharp_rpc_bridge.build.rpc_gen import gen_rpc_server
-from python_csharp_rpc_bridge.build.scanner import scan_module
+import pytest
+
+from python_csharp_rpc_bridge.build.generator import build_project, main
 
 
-def test_generated_rpc_and_facade_cover_the_sample(tmp_path):
-    business = tmp_path / "sample.py"
-    business.write_text("def echo(value: int) -> int:\n    return value\n", encoding="utf-8")
-    scanned = scan_module(business)
-    rpc_path = gen_rpc_server(scanned, business, tmp_path / "out")
-    meta = {
-        "module": "sample",
-        "exe_name": "sample_rpc.exe",
-        "source_hash": scanned["source_hash"],
-        "functions": scanned["functions"],
-        "classes": scanned["classes"],
-        "dtos": scanned["dtos"],
-    }
-    generated_dir = tmp_path / "generated"
-    gen_csharp(meta, generated_dir)
-    assert rpc_path.is_file()
-    functions = (generated_dir / "SampleFunctions.cs").read_text(encoding="utf-8")
-    assert "public static class SampleFunctions" in functions
-    assert "jsonArgs" not in functions
-    runtime = (generated_dir / "SampleRuntime.cs").read_text(encoding="utf-8")
-    assert "public static void Configure(" in runtime
-    assert "int timeoutMs = RpcDefaults.TimeoutMs" in runtime
-    assert "bool restartOnTimeout = RpcDefaults.RestartOnTimeout" in runtime
-    assert "int breakerThreshold = RpcDefaults.BreakerThreshold" in runtime
-    assert "int breakerWindowMs = RpcDefaults.BreakerWindowMs" in runtime
-    assert "private static int _timeoutMs = RpcDefaults.TimeoutMs;" in runtime
-    assert "restartOnTimeout: _restartOnTimeout" in runtime
-
-
-def test_generated_facade_covers_dto_and_local_dependency(tmp_path):
-    package = tmp_path / "modules"
-    package.mkdir()
+def _make_generation(tmp_path: Path, files: dict[str, str]) -> Path:
+    generation_dir = tmp_path / "generation"
+    package = generation_dir / "modules"
+    package.mkdir(parents=True)
     (package / "__init__.py").write_text("", encoding="utf-8")
-    (package / "_helper.py").write_text(
-        '"""Helper module."""\n\n\n'
-        "def add(a: int, b: int) -> int:\n"
-        '    """Return the sum of two integers."""\n'
-        "    return a + b\n",
-        encoding="utf-8",
+    for relative, content in files.items():
+        target = generation_dir / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+    return generation_dir
+
+
+def _build(tmp_path: Path, generation_dir: Path, module_files: list[str] | None = None):
+    out = tmp_path / "out"
+    build_project(
+        "sample",
+        module_files or ["modules/*.py"],
+        out / "generated" / "python",
+        out / "generated" / "csharp",
+        generation_dir=generation_dir,
     )
-    source = tmp_path / "order_service.py"
-    source.write_text(
-        "from modules import _helper\n\n"
-        "class Class_a:\n"
-        "    def __init__(self, data_1: str, data_2: int) -> None:\n"
-        "        self.data_1: str = data_1\n"
-        "        self.data_2: int = data_2\n\n"
-        "def make_a(value: str) -> Class_a:\n"
-        "    return Class_a(value, 1)\n\n"
-        "def read_a(value: Class_a) -> int:\n"
-        "    return value.data_2\n\n"
-        "def add(a: int, b: int) -> int:\n"
-        "    return _helper.add(a, b)\n",
-        encoding="utf-8",
+    return out / "generated" / "python", out / "generated" / "csharp"
+
+
+def test_build_project_generates_namespaced_runtime_functions_and_classes(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/sample.py": (
+                "from python_csharp_rpc_bridge import Ref, Out\n\n"
+                "class Point:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x: int = x\n\n"
+                "class State:\n"
+                "    def __init__(self) -> None:\n"
+                "        self.value: int = 0\n\n"
+                "    def update(self, value: Ref[int], label: Out[str]) -> bool:\n"
+                "        \"\"\"Write shared state and return a label.\"\"\"\n"
+                "        self.value = value.value\n"
+                "        label.value = 'updated'\n"
+                "        return True\n\n"
+                "def add(a: int, b: int) -> int:\n"
+                "    return a + b\n"
+            ),
+            "modules/clac.py": "def add(a: int, b: int) -> int:\n    return a + b\n",
+        },
     )
-    generated_dir = tmp_path / "csharp"
-    build_module("order_service", source, tmp_path / "python", generated_dir)
-    assert (tmp_path / "python" / "modules" / "_helper.py").is_file()
-    functions = (generated_dir / "OrderServiceFunctions.cs").read_text(encoding="utf-8")
-    assert "public static Class_a Make_a_pyf(string value)" in functions
-    assert "public static int Read_a_pyf(Class_a value)" in functions
-    assert "public static int Add_pyf(int a, int b)" in functions
-    assert "jsonArgs" not in functions
-    dto = (generated_dir / "Class_a.cs").read_text(encoding="utf-8")
-    assert "using System.Text.Json.Serialization;" in dto
-    assert "public sealed class Class_a" in dto
-    assert '[JsonPropertyName("data_1")]' in dto
-    assert '[JsonPropertyName("data_2")]' in dto
 
-
-def test_build_module_writes_python_and_csharp_outputs(tmp_path):
-    source = tmp_path / "sample.py"
-    source.write_text("def echo(value: int) -> int:\n    return value\n", encoding="utf-8")
-    build_module("sample", source, tmp_path / "py", tmp_path / "cs")
-    assert (tmp_path / "py" / "sample_rpc_server.py").is_file()
-    assert (tmp_path / "cs" / "SampleFunctions.cs").is_file()
-
-
-def test_standalone_build_generates_python_and_csharp_under_output_root(tmp_path):
-    source = tmp_path / "order_service.py"
-    source.write_text("def add(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
-    output_root = tmp_path / "sample"
-    assert main(["--source-file", str(source), "--output-root", str(output_root)]) == 0
-    functions = (output_root / "generated" / "csharp" / "OrderServiceFunctions.cs").read_text(encoding="utf-8")
-    assert "Add_pyf(int a, int b)" in functions
-
-
-def test_generated_facades_map_supported_arrays_and_reject_dict_via_scanner(tmp_path):
-    source = tmp_path / "collections.py"
-    source.write_text(
-        "def echo_numbers(values: list[float]) -> list[float]:\n    return values\n\n"
-        "def echo_matrix(values: list[list[int]]) -> list[list[int]]:\n    return values\n\n"
-        "class CollectionStore:\n"
-        "    def replace(self, values: list[str]) -> list[str]:\n"
-        "        \"\"\"Write the stored string values.\"\"\"\n"
-        "        return values\n",
-        encoding="utf-8",
+    python_dir, csharp_dir = _build(
+        tmp_path,
+        generation_dir,
+        ["modules/clac.py", "modules/*.py"],
     )
-    generated_dir = tmp_path / "csharp"
-    build_module("collections", source, tmp_path / "python", generated_dir)
-    functions = (generated_dir / "CollectionsFunctions.cs").read_text(encoding="utf-8")
-    assert "Echo_numbers_pyf(double[] values)" in functions
-    assert "Echo_matrix_pyf(int[][] values)" in functions
-    store = (generated_dir / "CollectionStore.cs").read_text(encoding="utf-8")
-    assert "public string[] Replace_pyf(string[] values)" in store
+
+    assert (python_dir / "sample_rpc_server.py").is_file()
+    assert (python_dir / "modules" / "sample.py").is_file()
+    assert (python_dir / "modules" / "clac.py").is_file()
+    meta = json.loads((python_dir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["project"] == "sample"
+    assert [module["namespace"] for module in meta["modules"]] == ["Py.Clac", "Py.Sample"]
+
+    runtime = (csharp_dir / "Runtime.cs").read_text(encoding="utf-8")
+    assert "namespace ModulePlatform.PyfRpc" in runtime
+    assert "public static class Runtime" in runtime
+    assert "public static void Configure(" in runtime
+    assert "CreateInstance(string moduleName, string className, JsonObject initParams)" in runtime
+
+    sample_functions = (csharp_dir / "sample" / "Functions.cs").read_text(encoding="utf-8")
+    assert "namespace Py.Sample" in sample_functions
+    assert "public static class Sample_Functions" in sample_functions
+    assert "public static int add(int a, int b)" in sample_functions
+    assert "modules.sample.add" in sample_functions
+    assert "_pyf" not in sample_functions
+
+    point = (csharp_dir / "sample" / "Point.cs").read_text(encoding="utf-8")
+    assert "namespace Py.Sample" in point
+    assert "public sealed class Point" in point
+    assert '[JsonPropertyName("x")]' in point
+    assert "public int X { get; set; }" in point
+
+    state = (csharp_dir / "sample" / "State.cs").read_text(encoding="utf-8")
+    assert "public sealed class State : IDisposable" in state
+    assert 'CreateInstance("modules.sample", "State", initParams)' in state
+    assert "public bool update(ref int value, out string label)" in state
+    assert 'InvokeWithOutputs("modules.sample.State.update"' in state
+    assert "instanceId: _instanceId" in state
+
+    clac_functions = (csharp_dir / "clac" / "Functions.cs").read_text(encoding="utf-8")
+    assert "namespace Py.Clac" in clac_functions
+    assert "public static class Clac_Functions" in clac_functions
+    assert "modules.clac.add" in clac_functions
 
 
-def test_generated_facade_supports_ref_and_out(tmp_path):
-    source = tmp_path / "refs.py"
-    source.write_text(
-        "from datetime import datetime\n"
-        "from python_csharp_rpc_bridge import Ref, Out\n\n"
-        "class Point:\n"
-        "    def __init__(self, x: int) -> None:\n"
-        "        self.x: int = x\n\n"
-        "def mutate(point: Ref[Point], values: Out[list[int]]) -> datetime:\n"
-        "    values.value = [point.value.x]\n"
-        "    return datetime.fromisoformat('2026-01-02T03:04:05')\n\n"
-        "class State:\n"
-        "    \"\"\"Keeps state.\"\"\"\n"
-        "    def __init__(self) -> None:\n"
-        "        self.value: int = 0\n\n"
-        "    def update(self, value: Ref[int], label: Out[str]) -> bool:\n"
-        "        \"\"\"Write state by updating the value.\"\"\"\n"
-        "        self.value = value.value\n"
-        "        label.value = 'updated'\n"
-        "        return True\n",
-        encoding="utf-8",
+def test_build_project_capitalizes_only_the_first_character(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/device_api.py": (
+                "class order_item:\n"
+                "    def __init__(self, value: int) -> None:\n"
+                "        self.value: int = value\n\n"
+                "def get_item(value: int) -> order_item:\n"
+                "    return order_item(value)\n"
+            )
+        },
     )
-    generated_dir = tmp_path / "csharp"
-    build_module("refs", source, tmp_path / "python", generated_dir)
-    functions = (generated_dir / "RefsFunctions.cs").read_text(encoding="utf-8")
-    assert "public static DateTime Mutate_pyf(ref Point point, out int[] values)" in functions
-    assert "InvokeWithOutputs(\"mutate\"" in functions
+
+    _, csharp_dir = _build(tmp_path, generation_dir)
+
+    functions = (csharp_dir / "device_api" / "Functions.cs").read_text(encoding="utf-8")
+    assert "namespace Py.Device_api" in functions
+    assert "public static Order_item get_item(int value)" in functions
+    assert (csharp_dir / "device_api" / "Order_item.cs").is_file()
+
+
+def test_build_project_respects_module_all_and_skips_private_names(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/orders.py": (
+                "class Point:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x: int = x\n\n"
+                "def exported(value: int) -> int:\n"
+                "    return value\n\n"
+                "def hidden(value: int) -> int:\n"
+                "    return value\n\n"
+                "def _private(value: int) -> int:\n"
+                "    return value\n\n"
+                "__all__ = ['exported', 'Point']\n"
+            )
+        },
+    )
+
+    python_dir, csharp_dir = _build(tmp_path, generation_dir)
+    meta = json.loads((python_dir / "meta.json").read_text(encoding="utf-8"))
+    functions = [fn["name"] for fn in meta["modules"][0]["functions"]]
+    classes = [cls["name"] for cls in meta["modules"][0]["classes"]]
+    assert functions == ["exported"]
+    assert classes == ["Point"]
+    assert not (csharp_dir / "orders" / "Hidden.cs").exists()
+
+
+def test_build_project_rejects_duplicate_module_file_names(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/a/api.py": "def one() -> int:\n    return 1\n",
+            "modules/b/api.py": "def two() -> int:\n    return 2\n",
+            "modules/a/__init__.py": "",
+            "modules/b/__init__.py": "",
+        },
+    )
+
+    with pytest.raises(ValueError, match="Module file names must be unique"):
+        _build(tmp_path, generation_dir, ["modules/**/*.py"])
+
+
+def test_build_project_requires_source_packages(tmp_path):
+    generation_dir = tmp_path / "generation"
+    package = generation_dir / "modules"
+    package.mkdir(parents=True)
+    (package / "sample.py").write_text("def add(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="__init__.py"):
+        _build(tmp_path, generation_dir, ["modules/sample.py"])
+
+
+def test_build_project_copies_local_dependencies(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/_helper.py": "def add(a: int, b: int) -> int:\n    return a + b\n",
+            "modules/sample.py": (
+                "from modules import _helper\n\n"
+                "def add(a: int, b: int) -> int:\n"
+                "    return _helper.add(a, b)\n"
+            ),
+        },
+    )
+
+    python_dir, _ = _build(tmp_path, generation_dir)
+    assert (python_dir / "modules" / "_helper.py").is_file()
+    assert (python_dir / "modules" / "sample.py").is_file()
+
+
+def test_build_project_maps_ref_out_and_dto_arrays(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/refs.py": (
+                "from datetime import datetime\n"
+                "from python_csharp_rpc_bridge import Ref, Out\n\n"
+                "class Point:\n"
+                "    def __init__(self, x: int) -> None:\n"
+                "        self.x: int = x\n\n"
+                "class Item:\n"
+                "    def __init__(self, value: int) -> None:\n"
+                "        self.value: int = value\n\n"
+                "def mutate(point: Ref[Point], values: Out[list[int]]) -> datetime:\n"
+                "    values.value = [point.value.x]\n"
+                "    return datetime.fromisoformat('2026-01-02T03:04:05')\n\n"
+                "def update_items(items: Ref[list[Item]], extra: Out[list[Item]]) -> Item:\n"
+                "    extra.value = items.value\n"
+                "    return items.value[0]\n"
+            )
+        },
+    )
+
+    _, csharp_dir = _build(tmp_path, generation_dir)
+    functions = (csharp_dir / "refs" / "Functions.cs").read_text(encoding="utf-8")
+    assert "public static DateTime mutate(ref Point point, out int[] values)" in functions
+    assert 'InvokeWithOutputs("modules.refs.mutate"' in functions
     assert 'GetOutput<Point>("point")' in functions
     assert 'GetOutput<int[]>("values")' in functions
-    assert 'GetResult<DateTime>("mutate")' in functions
-    state = (generated_dir / "State.cs").read_text(encoding="utf-8")
-    assert "public bool Update_pyf(ref int value, out string label)" in state
-    assert "InvokeWithOutputs(\"State.update\", new JsonObject { [\"value\"]" in state
-    assert "instanceId: _instanceId" in state
+    assert "public static Item update_items(ref Item[] items, out Item[] extra)" in functions
+
+
+def test_generator_cli_builds_target(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {"modules/sample.py": "def add(a: int, b: int) -> int:\n    return a + b\n"},
+    )
+    output_root = tmp_path / "output"
+    assert (
+        main(
+            [
+                "--project",
+                "sample",
+                "--generation-dir",
+                str(generation_dir),
+                "--module-file",
+                "modules/*.py",
+                "--output-root",
+                str(output_root),
+            ]
+        )
+        == 0
+    )
+    functions = (output_root / "generated" / "csharp" / "sample" / "Functions.cs").read_text(encoding="utf-8")
+    assert "public static int add(int a, int b)" in functions
+
+
+def test_build_project_rejects_csharp_name_conflicts(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/sample.py": (
+                "class Sample_Functions:\n"
+                "    def __init__(self, value: int) -> None:\n"
+                "        self.value: int = value\n"
+            )
+        },
+    )
+    with pytest.raises(ValueError, match="conflicts with the generated Sample_Functions class"):
+        _build(tmp_path, generation_dir)

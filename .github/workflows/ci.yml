@@ -21,18 +21,32 @@ jobs:
           dotnet-version: "8.0.x"
       - run: uv sync --locked
       - run: uv run python -m pytest -q
-      - run: uv run python -m python_csharp_rpc_bridge.build_tools.build
+      - name: Generate sample project artifacts
+        run: >-
+          uv run python -m python_csharp_rpc_bridge.build.generator
+          --project sample
+          --generation-dir examples/generation
+          --module-file 'modules/*.py'
+          --output-root examples/generation/sample
+      - name: Generate demo project artifacts
+        run: >-
+          uv run python -m python_csharp_rpc_bridge.build.generator
+          --project demo
+          --generation-dir examples/generation
+          --module-file 'modules/*.py'
+          --output-root examples/generation/demo
       - name: Verify generated files are up to date
-        run: git diff --exit-code -- examples/generation/sample/generated
+        run: >-
+          test -z "$(git status --porcelain -- examples/generation/sample/generated examples/generation/demo/generated)"
       - name: Build bridge DLL
         run: >
           dotnet build src/csharp/ModulePlatform.csproj -c Release
           -o "${{ runner.temp }}/rpc-build"
-          -p:PyfModuleName=sample
-          -p:PyfGeneratedDir="${{ github.workspace }}/examples/generation/sample/generated/csharp"
+          -p:PyfModuleName=demo
+          -p:PyfGeneratedDir="${{ github.workspace }}/examples/generation/demo/generated/csharp"
           -p:PyfBackendDir="${{ runner.temp }}/rpc-build"
       - name: Copy Python backend files
-        run: cp -r examples/generation/sample/generated/python/. "${{ runner.temp }}/rpc-build/"
+        run: cp -r examples/generation/demo/generated/python/. "${{ runner.temp }}/rpc-build/"
       - name: Build C# example
         run: >
           dotnet build examples/csharp/SampleExample.csproj -c Release

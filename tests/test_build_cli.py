@@ -14,12 +14,18 @@ from python_csharp_rpc_bridge.build.cli import (
     BuildRequest,
     copy_python_sources,
     create_build_log_file,
-    create_source_backup,
+    create_project_backup,
     execute_build,
+    replace_generated_directory,
     select_build_mode,
+    select_build_project,
     select_output_root,
-    select_source_file,
 )
+from python_csharp_rpc_bridge.build.config import BuildConfig, ProjectConfig
+
+
+def _project_config(name: str, module_files: tuple[str, ...], output_roots: tuple[str, ...]) -> ProjectConfig:
+    return ProjectConfig(name=name, module_files=module_files, output_roots=output_roots)
 
 
 def test_run_cli_writes_log_pointer_for_final_echo(tmp_path, monkeypatch):
@@ -27,13 +33,25 @@ def test_run_cli_writes_log_pointer_for_final_echo(tmp_path, monkeypatch):
     (project_root / "src" / "csharp").mkdir(parents=True)
     (project_root / "src" / "csharp" / "ModulePlatform.csproj").write_text("", encoding="utf-8")
     generation_dir = project_root / "examples" / "generation"
-    generation_dir.mkdir(parents=True)
-    (generation_dir / "sample.py").write_text(
+    (generation_dir / "modules").mkdir(parents=True)
+    (generation_dir / "modules" / "__init__.py").write_text("", encoding="utf-8")
+    (generation_dir / "modules" / "sample.py").write_text(
         "def echo(value: int) -> int:\n    return value\n",
         encoding="utf-8",
     )
     (generation_dir / "build.json").write_text(
-        json.dumps({"outputRoot": r"%RPC_PROJECT_ROOT%\out"}),
+        json.dumps(
+            {
+                "useProject": "sample",
+                "projectList": [
+                    {
+                        "projectName": "sample",
+                        "useModuleFilesList": ["modules/*.py"],
+                        "outputPathList": [r"%RPC_PROJECT_ROOT%\out"],
+                    }
+                ],
+            }
+        ),
         encoding="utf-8",
     )
     pointer = tmp_path / "log_pointer.txt"
@@ -44,7 +62,7 @@ def test_run_cli_writes_log_pointer_for_final_echo(tmp_path, monkeypatch):
         logger.write("fake build output\n")
 
     monkeypatch.setattr(build_cli_module, "execute_build", fake_execute)
-    answers = iter(["1", "1"])
+    answers = iter(["1"])
     output = io.StringIO()
 
     result = build_cli_module.run_cli(
@@ -56,30 +74,35 @@ def test_run_cli_writes_log_pointer_for_final_echo(tmp_path, monkeypatch):
     )
 
     assert result == 0
-    assert captured and captured[0].module == "sample"
+    assert captured and captured[0].project == "sample"
+    assert captured[0].module_files == ("modules/*.py",)
     assert captured[0].output_root == project_root / "out"
     log_path = Path(pointer.read_text(encoding="utf-8").strip())
     assert log_path.is_file()
     assert log_path.is_relative_to(project_root / "logs" / "build")
     content = log_path.read_text(encoding="utf-8")
     assert "fake build output" in content
+    assert "[build] project: sample" in content
     assert "[build] exit_code: 0" in content
     assert str(log_path) in output.getvalue()
 
 
-def test_source_backup_uses_zero_padded_timestamp_and_collision_suffix(tmp_path):
-    source = tmp_path / "sample.py"
+def test_project_backup_uses_zero_padded_timestamp_and_collision_suffix(tmp_path):
+    generation_dir = tmp_path / "generation"
+    modules = generation_dir / "modules"
+    modules.mkdir(parents=True)
+    source = modules / "sample.py"
     source.write_text("def value() -> int:\n    return 1\n", encoding="utf-8")
     backup_dir = tmp_path / "bak"
     moment = datetime(2026, 12, 23, 9, 0, 53)
 
-    first = create_source_backup(source, backup_dir, "sample", now=moment)
-    second = create_source_backup(source, backup_dir, "sample", now=moment)
+    first = create_project_backup([source], generation_dir, backup_dir, "sample", now=moment)
+    second = create_project_backup([source], generation_dir, backup_dir, "sample", now=moment)
 
-    assert first.name == "sample_20261223_090053.py"
-    assert second.name == "sample_20261223_090053_1.py"
-    assert first.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
-    assert second.read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+    assert first.name == "sample_20261223_090053"
+    assert second.name == "sample_20261223_090053_1"
+    assert (first / "modules" / "sample.py").read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
+    assert (second / "modules" / "sample.py").read_text(encoding="utf-8") == source.read_text(encoding="utf-8")
 
 
 def test_build_logger_normalizes_console_and_log_newlines(tmp_path):
@@ -109,27 +132,44 @@ def test_build_log_uses_local_day_and_collision_suffix(tmp_path):
     assert second_path.relative_to(tmp_path) == Path("logs/build/2026-12-23/build_sample_09_00_53_1.log")
 
 
-def test_select_source_file_lists_top_level_python_files(tmp_path):
-    (tmp_path / "b.py").write_text("", encoding="utf-8")
-    (tmp_path / "a.py").write_text("", encoding="utf-8")
-    (tmp_path / "notes.txt").write_text("", encoding="utf-8")
+def test_select_build_project_uses_valid_use_project_and_prompts_when_missing():
+    project = _project_config("sample", ("modules/*.py",), ("I:\\out",))
+    config = BuildConfig(use_project="sample", projects={"sample": project})
+    assert select_build_project(config, input_fn=lambda _: "", output=io.StringIO()) == "sample"
+
+    auto = BuildConfig(use_project=None, projects={"sample": project})
     output = io.StringIO()
-
-    selected = select_source_file(tmp_path, input_fn=lambda _: "1", output=output)
-
-    assert selected == tmp_path / "a.py"
-    assert "1. a.py" in output.getvalue()
-    assert "2. b.py" in output.getvalue()
+    assert select_build_project(auto, input_fn=lambda _: "1", output=output) == "sample"
+    assert "1. sample [modules/*.py]" in output.getvalue()
 
 
-def test_select_source_file_rejects_invalid_number(tmp_path):
-    (tmp_path / "sample.py").write_text("", encoding="utf-8")
+def test_select_build_project_prompts_when_use_project_is_unknown():
+    projects = {
+        "sample": _project_config("sample", ("modules/*.py",), ("I:\\out",)),
+        "other": _project_config("other", ("plugins/*.py",), ("I:\\out2",)),
+    }
+    config = BuildConfig(use_project="missing", projects=projects)
     output = io.StringIO()
+    assert select_build_project(config, input_fn=lambda _: "2", output=output) == "other"
+    assert "Configured useProject 'missing' was not found" in output.getvalue()
+    assert "1. sample [modules/*.py]" in output.getvalue()
+    assert "2. other [plugins/*.py]" in output.getvalue()
 
-    selected = select_source_file(tmp_path, input_fn=lambda _: "9", output=output)
 
-    assert selected is None
-    assert "Invalid Python file selection." in output.getvalue()
+def test_select_build_project_lists_multiple_and_rejects_invalid_number():
+    projects = {
+        "sample": _project_config("sample", ("modules/*.py",), ("I:\\out",)),
+        "other": _project_config("other", ("plugins/*.py",), ("I:\\out2",)),
+    }
+    config = BuildConfig(use_project=None, projects=projects)
+    output = io.StringIO()
+    assert select_build_project(config, input_fn=lambda _: "2", output=output) == "other"
+    assert "1. sample [modules/*.py]" in output.getvalue()
+    assert "2. other [plugins/*.py]" in output.getvalue()
+
+    invalid_output = io.StringIO()
+    assert select_build_project(config, input_fn=lambda _: "9", output=invalid_output) is None
+    assert "Invalid build project selection." in invalid_output.getvalue()
 
 
 @pytest.mark.parametrize(
@@ -169,21 +209,52 @@ class FakeLogger:
 
 def _request(tmp_path, mode="refresh"):
     generation_dir = tmp_path / "examples" / "generation"
-    generation_dir.mkdir(parents=True, exist_ok=True)
-    source = generation_dir / "sample.py"
-    source.write_text("def value() -> int:\n    return 1\n", encoding="utf-8")
+    package = generation_dir / "modules"
+    package.mkdir(parents=True, exist_ok=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    (package / "sample.py").write_text("def value() -> int:\n    return 1\n", encoding="utf-8")
+    config_file = generation_dir / "build.json"
+    config_file.write_text(
+        json.dumps(
+            {
+                "useProject": "sample",
+                "projectList": [
+                    {
+                        "projectName": "sample",
+                        "useModuleFilesList": ["modules/*.py"],
+                        "outputPathList": [str(tmp_path / "out")],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
     return BuildRequest(
         project_root=tmp_path,
         generation_dir=generation_dir,
-        config_file=generation_dir / "build.json",
-        source_file=source,
-        module="sample",
+        config_file=config_file,
+        project="sample",
+        module_files=("modules/*.py",),
         mode=mode,
         output_root=tmp_path / "out",
     )
 
 
-def test_copy_python_sources_skips_nuitka_artifacts(tmp_path):
+def _write_fake_generation(command, *, module_text="NEW\n", packaged=False):
+    output_index = command.index("--output-root") + 1
+    staging_root = Path(command[output_index])
+    python_dir = staging_root / "generated" / "python"
+    csharp_dir = staging_root / "generated" / "csharp"
+    (python_dir / "modules").mkdir(parents=True)
+    (python_dir / "modules" / "sample.py").write_text(module_text, encoding="utf-8")
+    (python_dir / "sample_rpc_server.py").write_text("# generated server\n", encoding="utf-8")
+    (csharp_dir / "sample").mkdir(parents=True)
+    (csharp_dir / "sample" / "Functions.cs").write_text("// generated\n", encoding="utf-8")
+    if packaged:
+        (python_dir / "sample_rpc.exe").write_bytes(b"exe")
+
+
+def test_copy_python_sources_skips_nuitka_artifacts_and_removes_stale_files(tmp_path):
     generated = tmp_path / "generated"
     (generated / "modules").mkdir(parents=True)
     (generated / "sample.py").write_text("ROOT\n", encoding="utf-8")
@@ -193,12 +264,15 @@ def test_copy_python_sources_skips_nuitka_artifacts(tmp_path):
         directory.mkdir()
         (directory / "ignored.py").write_text("IGNORED\n", encoding="utf-8")
     output = tmp_path / "out"
+    output.mkdir()
+    (output / "stale.py").write_text("STALE\n", encoding="utf-8")
 
     copied = copy_python_sources(generated, output)
 
     assert copied == 2
     assert (output / "sample.py").read_text(encoding="utf-8") == "ROOT\n"
     assert (output / "modules" / "_helper.py").read_text(encoding="utf-8") == "HELPER\n"
+    assert not (output / "stale.py").exists()
     assert not (output / "sample_rpc_server.build").exists()
     assert not (output / "sample_rpc_server.onefile-build").exists()
 
@@ -217,6 +291,93 @@ def test_failed_generation_preserves_existing_generated_tree(tmp_path):
     assert not list((request.generation_dir / "sample").glob(".generated.staging-*"))
 
 
+def test_replace_generated_directory_retries_transient_windows_lock(tmp_path, monkeypatch):
+    final_generated = tmp_path / "generated"
+    final_generated.mkdir()
+    (final_generated / "old.txt").write_text("OLD\n", encoding="utf-8")
+    staged_generated = tmp_path / "staged"
+    staged_generated.mkdir()
+    (staged_generated / "new.txt").write_text("NEW\n", encoding="utf-8")
+
+    original_rename = Path.rename
+    remaining_failures = 2
+
+    def flaky_rename(source, destination):
+        nonlocal remaining_failures
+        if remaining_failures:
+            remaining_failures -= 1
+            error = PermissionError("Access denied")
+            error.winerror = 5
+            raise error
+        return original_rename(source, destination)
+
+    monkeypatch.setattr(Path, "rename", flaky_rename)
+    monkeypatch.setattr(build_cli_module.time, "sleep", lambda _: None)
+
+    replace_generated_directory(staged_generated, final_generated)
+
+    assert not (final_generated / "old.txt").exists()
+    assert (final_generated / "new.txt").read_text(encoding="utf-8") == "NEW\n"
+
+
+def test_replace_generated_directory_updates_in_place_when_parent_is_locked(tmp_path, monkeypatch):
+    final_generated = tmp_path / "generated"
+    (final_generated / "csharp").mkdir(parents=True)
+    (final_generated / "csharp" / "old.cs").write_text("OLD\n", encoding="utf-8")
+    (final_generated / "stale.txt").write_text("STALE\n", encoding="utf-8")
+    staged_generated = tmp_path / "staged"
+    (staged_generated / "csharp").mkdir(parents=True)
+    (staged_generated / "csharp" / "new.cs").write_text("NEW\n", encoding="utf-8")
+    (staged_generated / "new.txt").write_text("NEW ROOT\n", encoding="utf-8")
+
+    def locked_rename(source, destination):
+        error = PermissionError("Access denied")
+        error.winerror = 5
+        raise error
+
+    monkeypatch.setattr(Path, "rename", locked_rename)
+    monkeypatch.setattr(build_cli_module.time, "sleep", lambda _: None)
+
+    replace_generated_directory(staged_generated, final_generated)
+
+    assert not (final_generated / "csharp" / "old.cs").exists()
+    assert not (final_generated / "stale.txt").exists()
+    assert (final_generated / "csharp" / "new.cs").read_text(encoding="utf-8") == "NEW\n"
+    assert (final_generated / "new.txt").read_text(encoding="utf-8") == "NEW ROOT\n"
+    assert not list(tmp_path.glob(".generated.*"))
+
+
+def test_replace_generated_directory_reports_persistent_file_lock(tmp_path, monkeypatch):
+    final_generated = tmp_path / "generated"
+    (final_generated / "csharp").mkdir(parents=True)
+    old_file = final_generated / "csharp" / "old.cs"
+    old_file.write_text("OLD\n", encoding="utf-8")
+    staged_generated = tmp_path / "staged"
+    (staged_generated / "csharp").mkdir(parents=True)
+    (staged_generated / "csharp" / "new.cs").write_text("NEW\n", encoding="utf-8")
+
+    def locked_rename(source, destination):
+        error = PermissionError("Access denied")
+        error.winerror = 5
+        raise error
+
+    def locked_replace(source, destination):
+        error = PermissionError("Access denied")
+        error.winerror = 5
+        raise error
+
+    monkeypatch.setattr(Path, "rename", locked_rename)
+    monkeypatch.setattr(build_cli_module.os, "replace", locked_replace)
+    monkeypatch.setattr(build_cli_module.time, "sleep", lambda _: None)
+
+    with pytest.raises(BuildError, match="in use by an IDE, file scanner, or running backend"):
+        replace_generated_directory(staged_generated, final_generated)
+
+    assert old_file.read_text(encoding="utf-8") == "OLD\n"
+    assert not list((final_generated / "csharp").glob("*.tmp-*"))
+    assert staged_generated.is_dir()
+
+
 def test_refresh_stages_then_replaces_generated_tree_and_updates_output(tmp_path):
     request = _request(tmp_path)
     old_file = request.generation_dir / "sample" / "generated" / "python" / "stale.py"
@@ -224,14 +385,8 @@ def test_refresh_stages_then_replaces_generated_tree_and_updates_output(tmp_path
     old_file.write_text("STALE\n", encoding="utf-8")
 
     def run_build(command, **kwargs):
-        output_index = command.index("--output-root") + 1
-        staging_root = Path(command[output_index])
-        python_dir = staging_root / "generated" / "python"
-        csharp_dir = staging_root / "generated" / "csharp"
-        python_dir.mkdir(parents=True)
-        csharp_dir.mkdir(parents=True)
-        (python_dir / "sample.py").write_text("NEW\n", encoding="utf-8")
-        (csharp_dir / "SampleFunctions.cs").write_text("// generated\n", encoding="utf-8")
+        if any("build.generator" in part for part in command):
+            _write_fake_generation(command)
         return 0
 
     logger = FakeLogger(run_build)
@@ -239,38 +394,42 @@ def test_refresh_stages_then_replaces_generated_tree_and_updates_output(tmp_path
 
     final_generated = request.generation_dir / "sample" / "generated"
     assert not old_file.exists()
-    assert (final_generated / "python" / "sample.py").read_text(encoding="utf-8") == "NEW\n"
-    assert (request.output_root / "sample.py").read_text(encoding="utf-8") == "NEW\n"
+    assert (final_generated / "python" / "modules" / "sample.py").read_text(encoding="utf-8") == "NEW\n"
+    assert (request.output_root / "modules" / "sample.py").read_text(encoding="utf-8") == "NEW\n"
     assert logger.commands
-    assert "--nuitka" not in logger.commands[0]
+    command = logger.commands[0]
+    assert command[command.index("--project") + 1] == "sample"
+    assert command[command.index("--module-file") + 1] == "modules/*.py"
+    assert "--nuitka" not in command
 
 
-def test_compile_backup_uses_padded_filename_and_runs_dotnet(tmp_path):
+def test_compile_backup_uses_padded_project_directory_and_runs_dotnet(tmp_path):
     request = _request(tmp_path, mode="compile")
 
     def run_build(command, **kwargs):
         if any("build.generator" in part for part in command):
-            output_index = command.index("--output-root") + 1
-            staging_root = Path(command[output_index])
-            python_dir = staging_root / "generated" / "python"
-            csharp_dir = staging_root / "generated" / "csharp"
-            python_dir.mkdir(parents=True)
-            csharp_dir.mkdir(parents=True)
-            (python_dir / "sample.py").write_text("NEW\n", encoding="utf-8")
+            _write_fake_generation(command)
         return 0
 
     logger = FakeLogger(run_build)
     execute_build(request, logger)
 
-    backups = list((request.generation_dir / "bak").glob("sample_*.py"))
+    backups = list((request.generation_dir / "bak").glob("sample_*"))
     assert len(backups) == 1
+    assert backups[0].is_dir()
     assert backups[0].name.startswith("sample_20")
-    assert "周三" not in backups[0].name
-    assert any(command[0] == "dotnet" and command[1] == "build" for command in logger.commands)
+    assert (backups[0] / "modules" / "sample.py").is_file()
+    dotnet_commands = [command for command in logger.commands if command[0] == "dotnet" and command[1] == "build"]
+    assert dotnet_commands
+    assert "-p:PyfModuleName=sample" in dotnet_commands[0]
 
 
 def test_build_cli_reports_scan_location_without_traceback(tmp_path):
-    source = tmp_path / "bad_module.py"
+    generation_dir = tmp_path / "generation"
+    package = generation_dir / "modules"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    source = package / "bad_module.py"
     source.write_text(
         "def ok() -> int:\n"
         "    return 1\n"
@@ -284,8 +443,12 @@ def test_build_cli_reports_scan_location_without_traceback(tmp_path):
             sys.executable,
             "-m",
             "python_csharp_rpc_bridge.build.generator",
-            "--source-file",
-            str(source),
+            "--project",
+            "sample",
+            "--generation-dir",
+            str(generation_dir),
+            "--module-file",
+            "modules/*.py",
             "--output-root",
             str(tmp_path / "out"),
         ],
@@ -300,4 +463,31 @@ def test_build_cli_reports_scan_location_without_traceback(tmp_path):
     assert "4 | if __name__" in result.stderr
     assert "^^^^^^^^^^^^^^^^" in result.stderr
     assert "[RPC-SCAN-MODULE-LEVEL]" in result.stderr
-    assert "docstrings, imports, functions, and classes" in result.stderr
+    assert "docstrings, imports, __all__, functions, and classes" in result.stderr
+
+
+@pytest.mark.parametrize("mode", ["refresh", "compile", "pack"])
+def test_build_runs_generator_for_all_modes_without_wrapper_injection(tmp_path, monkeypatch, mode):
+    request = _request(tmp_path, mode=mode)
+    if mode == "pack":
+        monkeypatch.setattr(
+            build_cli_module,
+            "configure_zig",
+            lambda toolchain_root, env: tmp_path,
+        )
+
+    def run_build(command, **kwargs):
+        if any("build.generator" in part for part in command):
+            assert command[command.index("--project") + 1] == "sample"
+            assert command[command.index("--module-file") + 1] == "modules/*.py"
+            assert "--source-file" not in command
+            assert "--dependency-root" not in command
+            _write_fake_generation(command, packaged="--nuitka" in command)
+        return 0
+
+    execute_build(request, FakeLogger(run_build))
+
+    assert (request.output_root / "modules" / "sample.py").read_text(encoding="utf-8") == "NEW\n"
+    assert (request.output_root / "sample_rpc_server.py").is_file()
+    if mode == "pack":
+        assert (request.output_root / "sample_rpc.exe").read_bytes() == b"exe"

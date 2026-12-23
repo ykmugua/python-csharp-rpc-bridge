@@ -1,1 +1,8 @@
-Added %RPC_PROJECT_ROOT% placeholder expansion for build.json output roots: `python_csharp_rpc_bridge.build.config.read_output_roots` now accepts a project root, expands the placeholder case-insensitively to an absolute path before validation, normalization, and de-duplication, falls back to the RPC_PROJECT_ROOT environment variable, and reports a clear error when unresolved; `build.cli` passes the resolved project root and the config CLI adds `--project-root`. Updated build.json to use `%RPC_PROJECT_ROOT%\examples\out`, regenerated sample metadata/source artifacts, documented the placeholder, and added tests; verified with 92 pytest passed and config CLI resolution/error checks.
+# 项目上下文索引
+
+> 最后同步: 2026-12-23 09:01:26.630 | 设备: YIKOUMUGUA | Agent: codex
+
+## 详细主题
+
+- [task_progress.md](./task_progress.md) — 当前进度与近期改动
+- [SUMMARY.md](./SUMMARY.md) — 最近同步摘要

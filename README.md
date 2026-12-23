@@ -2,14 +2,15 @@
 
 将 Python 业务模块接入 C# 应用。构建工具扫描 Python 接口，生成 RPC 服务端、接口元数据和 C# 调用 API；C# 桥接库启动独立 Python 进程，通过长度前缀 JSON 请求调用业务代码。
 
-支持强类型 DTO、Python `datetime`、一维/二维标量数组和有状态的 Python 类实例代理。`dict`、`dict[...]` 和包含 `dict` 的 `list` 已移除；需要弱类型 JSON 时使用 `str`，需要字段语义时使用 DTO。
+支持强类型 DTO、Python `datetime`、一维/二维标量数组、一维 DTO 数组和有状态的 Python 类实例代理。`dict`、`dict[...]` 和包含 `dict` 的 `list` 已移除；需要弱类型 JSON 时使用 `str`，需要字段语义时使用 DTO。
 
 ## 工作流程
 
-1. 在生成示例 `examples/generation/` 编写 Python 模块，例如 `sample.py`。
-2. 生成器检查函数和类接口，输出 Python RPC 服务端与 C# API。
-3. .NET 构建将通用桥接库和生成的 C# API 编译成 DLL。
-4. C# Runtime 启动 Python 后端，再转发函数、DTO 参数和类实例调用。
+1. 在生成示例 `examples/generation/modules/` 中编写一个或多个 Python 模块，例如 `sample.py`、`clac.py`。
+2. `build.json` 的 `projectList` 定义构建项目；每个项目通过 `useModuleFilesList` 选择要暴露的模块文件或通配符。
+3. 生成器扫描匹配到的模块，输出一个 Python RPC 后端和多个 C# 命名空间。
+4. .NET 构建将通用桥接库和生成的 C# API 编译成一个项目 DLL。
+5. C# `Runtime` 启动 Python 后端，再转发函数、DTO、`Ref/Out` 和类实例调用。
 
 Python 代码不会被翻译成 C#；业务逻辑仍由 Python 进程执行。
 
@@ -68,76 +69,136 @@ uv run --locked python -m pytest -q
 .\examples\generation\build.bat
 ```
 
-`build.bat` 是 Windows 薄启动器：读取 `RPC_PROJECT_ROOT`（未设置时回退到相对自身位置的 `..\..`）定位项目根，查找 `uv`，切换到 UTF-8 后调用 Python 构建编排器 `python_csharp_rpc_bridge.build.cli`，最后恢复代码页、保留退出码并暂停。模块与备份目录相对 `build.bat` 自身位置，产物目录取自 `build.json` 的 `outputRoot` 列表；设置 `RPC_PROJECT_ROOT` 后可在任意目录用 `%RPC_PROJECT_ROOT%\examples\generation\build.bat` 调用。编排器会列出 `examples/generation/` 顶层的 Python 文件。选择 `sample.py`、再选择构建模式后，若 `outputRoot` 有多条路径会再列出编号让你选择输出目录（只有一条时自动使用）：
+`build.bat` 是 Windows 薄启动器：读取 `RPC_PROJECT_ROOT`（未设置时回退到相对自身位置的 `..\..`）定位项目根，查找 `uv`，切换到 UTF-8 后调用 Python 构建编排器 `python_csharp_rpc_bridge.build.cli`，最后恢复代码页、保留退出码并暂停。
+
+构建编排器先确定构建项目：
+
+- `build.json` 的 `useProject` 非空且匹配 `projectList` 时，直接使用该项目；
+- `useProject` 未配置、为空或找不到对应项目时，列出 `projectList` 并输入数字选择；
+- 然后选择构建模式；项目的 `outputPathList` 有多条时再选择输出目录，只有一条时自动使用。
 
 构建编排器位于 `src\python_csharp_rpc_bridge\build\cli.py`，低层扫描/生成/打包入口位于 `src\python_csharp_rpc_bridge\build\generator.py`。
 
-- **refresh**：刷新 `generated/` 内容，把生成的 Python 文件更新到输出目录，并删除旧的打包 EXE。不重新编译 DLL，也不打包。
-- **compile**：在 `refresh` 的基础上，用 .NET Framework 4.8 重新编译模块 DLL。
+- **refresh**：刷新项目 `generated/` 内容，把生成的 Python 文件更新到输出目录，并删除旧的打包 EXE。不重新编译 DLL，也不打包。
+- **compile**：在 `refresh` 的基础上，用 .NET Framework 4.8 重新编译项目 DLL。
 - **pack**：在 `compile` 的基础上，通过 Nuitka + Zig 生成独立后端 EXE 并放入输出目录；需要在 `toolchain/zig-*` 下放置一个 Zig 发行目录。
 
-三种模式都会刷新 `generated/`。本地构建输出目录由 `examples/generation/build.json` 的 `outputRoot` 决定（不再追加子目录）。`outputRoot` 可以是单个绝对路径字符串（兼容旧格式），也可以是绝对路径数组；数组有多条时构建编排器会列出编号让你选择输出目录，只有一条时自动使用。每项在展开 `%RPC_PROJECT_ROOT%` 后必须是非空绝对路径（自动去掉首尾空白/末尾斜杠并去重）。当前仓库配置为：
+三种模式都会刷新 `generated/`。`examples/generation/build.json` 使用 `projectList` 配置构建项目：
 
 ```json
 {
-  "outputRoot": [
-    "I:\\WoLei\\python-csharp-rpc-bridge\\examples\\out",
-    "%RPC_PROJECT_ROOT%\\examples\\out"
+  "useProject": "sample",
+  "projectList": [
+    {
+      "projectName": "sample",
+      "useModuleFilesList": [
+        "modules/clac.py",
+        "modules/*.py"
+      ],
+      "outputPathList": [
+        "%RPC_PROJECT_ROOT%\\examples\\out"
+      ]
+    }
   ]
 }
 ```
 
-`%RPC_PROJECT_ROOT%` 由 `python_csharp_rpc_bridge.build.config` 用当前项目根展开；`build.bat` 通过 `build.cli` 传入项目根，单独运行配置命令时可用 `--project-root` 指定，未指定时读取 `RPC_PROJECT_ROOT` 环境变量。选中的输出根就是最终输出目录（例如本机展开为 `E:\personal\xqk\python-csharp-rpc-bridge\examples\out`）。
+配置规则：
 
-构建编排器会先在同目录的临时暂存目录中扫描并生成，扫描和生成都成功后才替换旧的 `<module>/generated/`；扫描或生成失败时保留上一次完整的 `generated/`。扫描错误会输出源文件绝对路径、`行:列`、源码行、`^` 指针和规则说明，预期构建错误不会打印 traceback。
+- `useProject`：当前默认构建项目；未配置、为空或找不到对应项目时，编排器列出 `projectList` 并提示输入数字选择。
+- `projectList`：至少包含一个项目。
+- `projectName`：必须是有效的 Python 标识符且不能重复，同时决定 DLL 名和后端名。
+- `useModuleFilesList`：相对于 `examples/generation/` 的 Python 文件路径或 glob 表达式；支持 `*`、`?`、`**`，匹配结果自动去重；自动跳过 `__init__.py`、`_` 开头的文件和目录；`__pycache__`、`generated`、`bak` 也会被跳过。
+- `outputPathList`：该项目的输出目录列表；每项支持 `%RPC_PROJECT_ROOT%` 占位符，展开后必须是绝对路径，自动去空白/末尾斜杠并去重。
+- 同一个项目内模块文件名必须唯一；包内模块要求完整的 `__init__.py` 链，位于 `examples/generation/` 根目录的顶层 `.py` 文件可以直接选择。
+- 只有 `useModuleFilesList` 匹配到的文件才会暴露为 RPC 模块；被它们导入但未匹配的本地 Python 模块只作为依赖复制到后端，不生成 C# 命名空间。
 
-`compile` 和 `pack` 会在执行前把当前选中的 Python 入口文件备份到 `examples/generation/bak/`，文件名使用本地时间并零填充为 `<module>_<yyyyMMdd_HHmmss>.py`，同一秒冲突时追加 `_1`、`_2` 等后缀。每次构建还会把完整控制台输出同步写入 `logs/build/<yyyy-MM-dd>/build_<module>_<HH_mm_ss>.log`（每次构建一个新文件；tee 行为），控制台仍实时显示。`uv run` 返回后、`pause` 前，`build.bat` 会再次回显完整构建日志，避免终端刷新导致内容丢失；设置 `RPC_BUILD_ECHO_LOG=0` 可关闭成功构建的回显；构建失败时仍强制回显完整日志。`refresh` 产出的 Python 脚本后端运行时需要 Python 解释器：优先用 `PYF_PYTHON`；未设置时若 `RPC_PROJECT_ROOT` 已设置且 `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe` 存在则用它；否则回退到 PATH 中的 `python`。
+构建编排器会先在同目录的临时暂存目录中扫描并生成，扫描和生成都成功后才替换旧的 `<project>/generated/`；若 VS Code 等 IDE 持有目录句柄导致 Windows 拒绝重命名，则使用备份原地同步文件，避免要求关闭编辑器。扫描或生成失败时保留上一次完整的 `generated/`。扫描错误会输出源文件绝对路径、`行:列`、源码行、`^` 指针和规则说明，预期构建错误不会打印 traceback。
+
+`compile` 和 `pack` 会在执行前把匹配到的所有 Python 源模块备份到 `examples/generation/bak/<project>_<yyyyMMdd_HHmmss>/`，同一秒冲突时追加 `_1`、`_2` 等后缀。每次构建还会把完整控制台输出同步写入 `logs/build/<yyyy-MM-dd>/build_<project>_<HH_mm_ss>.log`（每次构建一个新文件；tee 行为），控制台仍实时显示。`uv run` 返回后、`pause` 前，`build.bat` 会再次回显完整构建日志，避免终端刷新导致内容丢失；设置 `RPC_BUILD_ECHO_LOG=0` 可关闭成功构建的回显；构建失败时仍强制回显完整日志。`refresh` 产出的 Python 脚本后端运行时需要 Python 解释器：优先用 `PYF_PYTHON`；未设置时若 `RPC_PROJECT_ROOT` 已设置且 `%RPC_PROJECT_ROOT%\.venv\Scripts\python.exe` 存在则用它；否则回退到 PATH 中的 `python`。
 
 详细的 Zig 放置要求见[工具链说明](./toolchain/README.md)。
 
+### 构建项目与 RPC 模块
+
+`build.json` 中的每个构建项目生成一个 DLL 和一个 Python 后端。项目通过 `useModuleFilesList` 选择模块文件，每个选中的 `.py` 文件是一个 RPC 模块：
+
+```text
+examples/generation/modules/
+├── __init__.py
+├── sample.py      → namespace Py.Sample
+└── clac.py        → namespace Py.Clac
+```
+
+命名规则：
+
+- 每个模块的 C# 命名空间为 `Py.<首字符大写的文件名>`。例如 `device_api.py` → `Py.Device_api`，只转换第一个字符，其余字符和下划线保持原样。
+- 每个模块内的函数统一生成到 `<首字符大写文件名>_Functions` 静态类中，例如 `sample.py` 生成 `Sample_Functions`；方法名保持 Python 原名，不追加 `_pyf` 后缀。
+- DTO 和有状态类直接放在对应模块命名空间下，类名首字符自动大写。
+- 有状态类的实例方法也保持 Python 原名，例如 `Device.update` 生成 C# `update`。
+- 运行引擎类统一放在 `ModulePlatform.PyfRpc`，生成的项目运行入口固定为 `Runtime`。
+
+模块公开规则：
+
+- 模块有 `__all__` 时，只扫描其中的顶层函数和类；`__all__` 中的名称必须是当前模块的顶层函数或类；导出函数若使用模块内 DTO，该 DTO 也必须出现在 `__all__` 中。
+- 没有 `__all__` 时，导出所有公开的顶层函数和类，跳过 `_` 开头的名称。
+- `__init__.py` 是包标记，不作为 RPC 模块；`_` 开头的目录和文件不作为 RPC 模块，但仍会作为依赖复制到生成后端供 Python 导入。
+- 同一个项目内不同目录的模块文件名必须唯一，否则命名空间会冲突。
+- 模块内可以使用 `Ref[T]` / `Out[T]` 参数，也可以定义 DTO 和有状态类；DTO 类型目前按模块解析，跨模块 DTO 引用暂不支持。
+- 首版支持实例方法和 `__init__`，不支持 `@staticmethod`、`@classmethod`；有状态类构造参数仍只支持标量类型和 `datetime`。
+
 ## 构建产物
 
-以 `sample.py` 为例，构建后目录如下：
+以项目 `sample` 和 `modules/sample.py`、`modules/clac.py` 为例：
 
 ```text
 examples/generation/
-├── build.bat / build.json     Windows 薄启动器与输出根配置
-├── modules/                   本地依赖包（__init__.py、_arithmetic.py）
-├── sample.py                  示例业务模块
-├── bak/                       compile/pack 前的 Python 源码备份
+├── build.bat / build.json     Windows 薄启动器与项目配置
+├── modules/
+│   ├── __init__.py
+│   ├── sample.py
+│   └── clac.py
+├── bak/
+│   └── sample_<yyyyMMdd_HHmmss>/  compile/pack 前的源码备份
 └── sample/
     └── generated/
-        ├── python/             元数据、RPC 服务端、业务源码和本地依赖副本
-        └── csharp/             Runtime、函数门面、DTO 和类代理
+        ├── python/
+        │   ├── meta.json
+        │   ├── sample_rpc_server.py
+        │   └── modules/
+        │       ├── __init__.py
+        │       ├── sample.py
+        │       └── clac.py
+        └── csharp/
+            ├── Runtime.cs
+            ├── sample/Functions.cs
+            └── clac/Functions.cs
 
-<outputRoot>/                   sample.dll、Python 后端及运行依赖
+<outputPath>/                   sample.dll、sample_rpc_server.py、modules/ 及运行依赖
 ```
 
-DLL 和后端使用 Python 文件基名命名：`sample.py` 对应 `sample.dll`、`sample_rpc_server.py` 和 `sample_rpc.exe`。`generated/` 中的文件由工具生成，不要手工编辑。修改 Python 源码后重新构建，并部署同一次构建生成的 DLL 和后端。
+`projectName` 决定 DLL 和后端文件名：项目 `sample` 对应 `sample.dll`、`sample_rpc_server.py` 和打包时的 `sample_rpc.exe`。`generated/` 中的文件由工具生成，不要手工编辑。修改 Python 源码后重新构建，并部署同一次构建生成的 DLL 和后端。
 
 ## C# 调用
 
-示例模块提供普通函数、DTO 示例 `Class_a` / `Class_b`，以及带状态的 `TextProcessor`：
+示例项目 `sample` 包含 `Py.Sample` 和 `Py.Clac` 两个命名空间：
 
 ```csharp
 using System;
-using ModulePlatform;
+using ModulePlatform.PyfRpc;
 
-SampleRuntime.Start();
+Runtime.Start();
 try
 {
-    Console.WriteLine(SampleFunctions.Add_pyf(20, 22));
-
-    var a = SampleFunctions.Fun_b_pyf("hello", 7);
-    Console.WriteLine(a.Data_1);
-    Console.WriteLine(a.Data_3);
-
-    using var processor = TextProcessor.Create(lang: "fr", verbose: true);
-    Console.WriteLine(processor.Normalize_pyf("  hello   world "));
+    double a = 0;
+    Py.Sample.Sample_Functions.random_num_out(ref a);
+    Console.WriteLine(a);
+    Console.WriteLine(Py.Sample.Sample_Functions.random_num());
+    Console.WriteLine(Py.Clac.Clac_Functions.add(20, 22));
 }
 finally
 {
-    SampleRuntime.Stop();
+    Runtime.Stop();
 }
 ```
 
@@ -167,14 +228,14 @@ def try_parse(text: str, result: Out[int]) -> bool:
 生成的 C# 方法：
 
 ```csharp
-public static void Swap_pyf(ref int a, ref int b);
-public static bool Try_parse_pyf(string text, out int result);
+public static void swap(ref int a, ref int b);
+public static bool try_parse(string text, out int result);
 ```
 
 规则：
 
-- 包装内支持当前类型：标量、`datetime`、一维/二维标量或 datetime 数组、DTO；
-- 不支持 `dict`、`None`、嵌套 `Ref[Out[T]]`、DTO 数组；
+- 包装内支持当前类型：标量、`datetime`、一维/二维标量或 datetime 数组、DTO、一维 DTO 数组；
+- 不支持 `dict`、`None`、嵌套 `Ref[Out[T]]`、二维 DTO 数组；
 - `Ref` / `Out` 参数不能有默认值，不能用于构造函数、DTO 字段或返回值；
 - 带 `ref/out` 的响应增加顶层 `outputs`，普通方法保持原响应格式；
 - Python 正常返回前必须给 `Out.value` 赋值，否则返回 `OutputNotAssigned`；
@@ -195,9 +256,9 @@ logs/
         └── runtime_sample_14_25_31.log
 ```
 
-- **编译阶段日志**：`build_<module>_<HH_mm_ss>.log`，每次由 `build.bat` 进入构建编排器（`refresh` / `compile` / `pack`，选择源文件之后）生成一个新文件，完整记录构建信息并 tee 到控制台；`uv` 返回后、`pause` 前默认再次回显完整日志，设置 `RPC_BUILD_ECHO_LOG=0` 可关闭成功构建的回显；构建失败时仍强制回显完整日志。
-- **运行阶段日志**：`runtime_<module>_<HH_mm_ss>.log`，每次 C# `StdioRpcClient.Start()` 启动尝试生成一个新文件（包括 `Restart`、超时自动重启、启动失败或 breaker 阻止启动），采用 JSON Lines，只记录重要生命周期事件、严重 RPC 错误和业务显式写入的日志。
-- 同一秒内如果文件名已存在，追加 `_1`、`_2` 等后缀，不覆盖已有日志；源文件选择前的项目根/配置错误只显示控制台。
+- **编译阶段日志**：`build_<project>_<HH_mm_ss>.log`，每次由 `build.bat` 进入构建编排器（`refresh` / `compile` / `pack`，选择构建项目之后）生成一个新文件，完整记录构建信息并 tee 到控制台；`uv` 返回后、`pause` 前默认再次回显完整日志，设置 `RPC_BUILD_ECHO_LOG=0` 可关闭成功构建的回显；构建失败时仍强制回显完整日志。
+- **运行阶段日志**：`runtime_<project>_<HH_mm_ss>.log`，每次 C# `StdioRpcClient.Start()` 启动尝试生成一个新文件（包括 `Restart`、超时自动重启、启动失败或 breaker 阻止启动），采用 JSON Lines，只记录重要生命周期事件、严重 RPC 错误和业务显式写入的日志。
+- 同一秒内如果文件名已存在，追加 `_1`、`_2` 等后缀，不覆盖已有日志；项目选择前的项目根/配置错误只显示控制台。
 
 `PYF_LOG_LEVEL` 控制运行日志级别，默认 `INFO`，可用 `DEBUG`、`INFO`、`WARN`、`ERROR`。C# 桥接库负责写入 runtime 日志并捕获 Python stderr 中的结构化业务日志；不会污染 RPC 协议 stdout。
 
@@ -213,14 +274,14 @@ def process(value: int) -> int:
     return value
 ```
 
-业务记录会自动附带当前 `request_id`、`method` 和 `module`，消息与显式传入的 `fields` 会以 JSON Lines 写出，并由 C# 端捕获进入 `runtime_<module>_<HH_mm_ss>.log`。
+业务记录会自动附带当前 `request_id`、`method` 和 `module`，消息与显式传入的 `fields` 会以 JSON Lines 写出，并由 C# 端捕获进入 `runtime_<project>_<HH_mm_ss>.log`。
 
 ## 运行时配置
 
-生成的 `<模块名>Runtime` 默认按 30 秒超时、超时不自动重启、3 次/60 秒熔断运行。不调用 `Configure` 时按默认值；默认值统一在 `src\csharp\ModulePlatform.PyfRpc\RpcDefaults.cs` 的 `RpcDefaults` 常量里定义（生成 Runtime、`StdioRpcClient`、`BackendLocator` 共用）。需要特殊配置时在 `Start()` 之前（或 `Stop()` 之后）调用一次：
+生成的 `ModulePlatform.PyfRpc.Runtime` 默认按 30 秒超时、超时不自动重启、3 次/60 秒熔断运行。不调用 `Configure` 时按默认值；默认值统一在 `src\csharp\ModulePlatform.PyfRpc\RpcDefaults.cs` 的 `RpcDefaults` 常量里定义（生成 Runtime、`StdioRpcClient`、`BackendLocator` 共用）。需要特殊配置时在 `Start()` 之前（或 `Stop()` 之后）调用一次：
 
 ```csharp
-SampleRuntime.Configure(
+Runtime.Configure(
     timeoutMs: 60_000,        // 默认 30_000
     restartOnTimeout: true,   // 默认 false
     breakerThreshold: 3,      // 默认 3；0 = 禁用熔断
@@ -235,14 +296,16 @@ SampleRuntime.Configure(
 
 - 基础类型：`int`、`float`、`str`、`bool`、`datetime`。
 - `datetime` 在 C# 侧映射为 `System.DateTime`，线上使用 ISO-8601 字符串。
-- 数组支持 `list[T]` 与 `list[list[T]]`，其中 `T` 只能是基础标量或 `datetime`；三维及以上数组会在构建时报错。
-- DTO 是无实例方法、字段全部显式注解且 `__init__` 参数与字段一一对应的普通类。DTO 最多嵌套三层，循环引用和超过三层的嵌套会在构建时报错。
-- 有状态代理类通过 `instance_id` 调用实例方法；其构造参数仅支持基础标量。
-- 函数和实例方法参数可使用 `Ref[T]` / `Out[T]` 模拟 C# `ref/out`；内部类型沿用当前受支持类型，不能嵌套、不能带默认值，不能用于构造函数或 DTO 字段。
+- 数组支持一维/二维基础标量或 `datetime`（`list[T]`、`list[list[T]]`），以及一维 DTO 数组（`list[DTO]`）；二维 DTO 数组会报 `RPC-SCAN-DTO-ARRAY`，三维及以上数组会报 `RPC-SCAN-ARRAY-RANK`。
+- DTO 是无实例方法、字段全部显式注解且 `__init__` 参数与字段一一对应的普通类。DTO 最多嵌套三层；DTO 数组容器不计入嵌套层数；循环引用（包括通过 `list[DTO]`）和超过三层的嵌套会在构建时报错。
+- 有状态代理类通过 `instance_id` 调用实例方法；其构造参数仅支持基础标量，不接受 `list[DTO]`；不支持 `@staticmethod`、`@classmethod`。
+- 函数和实例方法参数可使用 `Ref[T]` / `Out[T]` 模拟 C# `ref/out`；内部类型沿用当前受支持类型（包括一维 `list[DTO]`），不能嵌套、不能带默认值，不能用于构造函数或 DTO 字段。
+- 模块的 `__all__` 同时控制函数和类；没有 `__all__` 时只导出公开名称；`__all__` 条目必须是顶层函数或类。
+- 同一个构建项目内的模块文件名必须唯一；不同模块中的同名类可以因为命名空间不同而共存，但跨模块 DTO 引用暂不支持。
 - `dict`、`dict[str, int]`、`list[dict[str, int]]`、`dict[str, list[float]]` 等字典注解已移除，会报 `RPC-SCAN-TYPE-DICT`。需要动态 JSON 时写 `str` 并在 Python 函数内部解析。
-- 不支持装饰器、继承、元类、异步函数、仅位置参数、变长参数、模块级赋值和类变量等结构。
+- 不支持装饰器、继承、元类、异步函数、仅位置参数、变长参数、模块级赋值（`__all__` 除外）和类变量等结构。
 
-生成期错误使用统一错误码，例如 `RPC-SCAN-TYPE-DICT`、`RPC-SCAN-ARRAY-RANK`、`RPC-SCAN-DTO-DEPTH`、`RPC-SCAN-DTO-CYCLE`、`RPC-SCAN-DTO-ARRAY`、`RPC-SCAN-REF-NESTED`、`RPC-SCAN-REF-DEFAULT` 和 `RPC-SCAN-REF-LOCATION`。
+生成期错误使用统一错误码，例如 `RPC-SCAN-TYPE-DICT`、`RPC-SCAN-ARRAY-RANK`、`RPC-SCAN-DTO-DEPTH`、`RPC-SCAN-DTO-CYCLE`、`RPC-SCAN-DTO-ARRAY`、`RPC-SCAN-REF-NESTED`、`RPC-SCAN-REF-DEFAULT`、`RPC-SCAN-REF-LOCATION`、`RPC-SCAN-ALL`、`RPC-SCAN-CS-NAME` 和 `RPC-SCAN-PROJECT`；其中二维 DTO 数组报 `RPC-SCAN-DTO-ARRAY`。
 
 ## 目录
 
@@ -250,8 +313,9 @@ SampleRuntime.Configure(
 src/python_csharp_rpc_bridge/  Python 扫描器与生成器
 src/csharp/                   C# RPC 桥接库
 setup.ps1                     环境检查与依赖安装脚本
-examples/generation/          生成示例：Python 模块、构建入口和生成物
+examples/generation/          生成示例：build.json 项目配置、modules/ 业务模块和生成物
 examples/csharp/              C# 调用示例源码
+examples/python/              Python 手动调用示例
 tests/                        自动化测试
 toolchain/                    本地 Zig 工具链目录
 docs/                         项目介绍、需求说明、AI 规范
@@ -266,6 +330,8 @@ logs/                         编译/运行阶段日志（build/runtime → 日�
 - [需求说明](./docs/需求说明.md)：功能范围、接口约束和验收标准。
 - [AI 生成 Python 代码规范](./docs/AI生成Python代码规范.md)：规范 AI 生成的业务模块结构、注解和限制。
 - [ADR 0001：DTO 与有状态代理](./docs/adr/0001-dto-by-value-vs-stateful-proxy.md)：DTO、datetime、二维数组与移除 dict 的决策记录。
+- [ADR 0006：一维 DTO 数组](./docs/adr/0006-dto-arrays.md)：一维 `list[DTO]` 的类型映射、嵌套层数和限制。
+- [ADR 0007：多模块构建项目与命名空间](./docs/adr/0007-multi-module-projects.md)：项目配置、模块文件选择、命名空间、DTO/类导出和 `Runtime` 入口。
 - [ADR 0004：按次日志文件](./docs/adr/0004-per-run-log-files.md)：每次构建/每次 runtime 启动独立日志文件、日期分层和业务日志 API。
 - [ADR 0003：ref/out 值语义](./docs/adr/0003-ref-out-value-semantics.md)：Ref/Out 包装、outputs 协议和原子回写规则。
 - [Zig 工具链](./toolchain/README.md)：`pack` 打包所需的 Zig 配置。

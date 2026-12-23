@@ -17,47 +17,71 @@ A JSON document passed across the RPC boundary as the contents of a Python `str`
 _Avoid_: DTO, JSON object payload, JsonObject
 
 **Nested DTO**:
-A **DTO** whose field is another **DTO**.
+A **DTO** whose field is another **DTO**, directly or through a **DTO array**.
 _Avoid_: recursive DTO, deep object
 
 **DTO nesting depth**:
-The number of **DTO** layers along a field path, counting the outermost **DTO** as layer one. A three-layer limit means the third layer **DTO** contains only scalar or datetime fields.
+The number of **DTO** layers along a field path, counting the outermost **DTO** as layer one. List containers do not add a layer. A three-layer limit means the third layer **DTO** contains only scalar or datetime fields.
 _Avoid_: arbitrary nesting, recursion depth
 
 **Recursive DTO graph**:
-A set of **DTO** types whose fields can refer back to an already visited **DTO** type, directly or indirectly.
+A set of **DTO** types whose fields can refer back to an already visited **DTO** type, directly or indirectly, including through a **DTO array**.
 _Avoid_: arbitrary nesting, nested DTO
 
 **Array rank**:
-The number of list layers in a Python annotation. `list[int]` has array rank one; `list[list[int]]` has array rank two. A rank limit is separate from **DTO nesting depth**.
+The number of list layers in a Python annotation. `list[int]` has array rank one; `list[list[int]]` has array rank two. A **DTO array** supports rank one only. A rank limit is separate from **DTO nesting depth**.
 _Avoid_: dimensions, matrix depth
+
+**DTO array**:
+A Python `list[D]` whose element type is a **DTO**. It is supported only at rank one, maps to `D[]` in C#, and its list container does not add a **DTO nesting depth** layer.
+_Avoid_: DTO collection, nested DTO list
 
 **Build launcher**:
 The Windows entry point `examples/generation/build.bat` that locates the project root and `uv`, starts the **Build orchestrator**, restores the console code page, replays the **Build-stage log** before pausing (failed builds always; successful builds disable replay with `RPC_BUILD_ECHO_LOG=0`), preserves the exit code, and pauses before closing.
 _Avoid_: build engine, generator
 
+**Build project**:
+A named entry in `build.json`'s `projectList` that owns `useModuleFilesList`, `outputPathList`, and produces one C# DLL and one Python backend. A matching `useProject` selects the current default **Build project**; when it is missing or unknown, the **Build orchestrator** lists `projectList` and asks for a numeric selection.
+_Avoid_: source file, build target
+
+**RPC module**:
+A Python source file matched by a **Build project**'s `useModuleFilesList` patterns. Each RPC module maps to one C# namespace `Py.<FirstUpperFileName>` and can expose functions, DTOs, and stateful classes.
+_Avoid_: entry file, helper package
+
 **Build orchestrator**:
-The Python module `python_csharp_rpc_bridge.build.cli` that performs the interactive build workflow: module, mode, and **Build output root** selection; source backup; staged generation; .NET compilation; packaging; and **Build-stage log** output.
+The Python module `python_csharp_rpc_bridge.build.cli` that performs the interactive build workflow: **Build project**, mode, and **Build output root** selection; source backup; staged generation; .NET compilation; packaging; and **Build-stage log** output.
 _Avoid_: generator, batch logic
 
 **Build generator**:
-The low-level Python module `python_csharp_rpc_bridge.build.generator` that scans one business source module and writes metadata, the Python RPC server, local dependency copies, and C# facades; it can also invoke Nuitka when packaging is requested.
+The low-level Python module `python_csharp_rpc_bridge.build.generator` that scans all **RPC modules** in one **Build project** and writes metadata, one Python RPC server, local dependency copies, the generated **Runtime**, and C# namespaces; it can also invoke Nuitka when packaging is requested.
 _Avoid_: build orchestrator, batch script
 
 **Build output root**:
-One of the absolute output directories configured by `build.json` (`outputRoot` string or array; `%RPC_PROJECT_ROOT%` placeholders are expanded against the current project root before validation). The **Build orchestrator** lets the user choose one when several are configured and writes build artifacts directly into the chosen directory, independently of the selected module.
+One of the absolute output directories in a **Build project**'s `outputPathList`; `%RPC_PROJECT_ROOT%` placeholders are expanded against the current project root before validation. The **Build orchestrator** lets the user choose one when several are configured and writes build artifacts directly into the chosen directory.
 _Avoid_: output dir, publish dir, target dir
 
 **Pre-build source backup**:
-A timestamped copy of the selected Python business source file created before compile or pack and stored in the `bak` directory next to the **Build launcher**. Its filename is `<module>_<yyyyMMdd_HHmmss>.py` using local time, with `_1`, `_2`, and so on appended on same-second collisions.
+A timestamped copy of all matched source modules in the selected **Build project** created before compile or pack and stored under `bak/<projectName>_<yyyyMMdd_HHmmss>/` next to the **Build launcher**, preserving each module's relative package path. Same-second collisions append `_1`, `_2`, and so on.
 _Avoid_: git snapshot, commit, version history
 
 **Generation example**:
-The checked-in Python business module, its local dependency package, and its build entry used to demonstrate the scan-and-generate workflow.
+The checked-in build configuration, source module package, generated outputs, and calling examples used to demonstrate the scan-and-generate workflow.
 _Avoid_: sample module, demo project
 
+**Module namespace**:
+The C# namespace generated for one **RPC module**, formed as `Py.<FirstUpperFileName>`; for example, `device_api.py` maps to `Py.Device_api`. Only the first character is uppercased.
+_Avoid_: wrapper namespace, package namespace
+
+**Functions facade**:
+The generated `<FirstUpperFileName>_Functions` static class inside a **Module namespace** that exposes the **RPC module**'s Python functions as static C# methods with the same names; for example `sample.py` exposes `Sample_Functions`.
+_Avoid_: function wrapper, proxy class
+
+**Runtime engine namespace**:
+The dedicated C# namespace `ModulePlatform.PyfRpc` containing the generated `Runtime` entry point and low-level RPC client, transport, protocol, and logging classes. It is separate from **Module namespace** business APIs.
+_Avoid_: business namespace, generated namespace
+
 **Local dependency package**:
-A Python package under a **generation example** whose modules the entry module imports; the generator copies it beside the generated backend.
+A Python package under a **generation example** whose modules a matched **RPC module** imports; the generator copies it beside the generated backend without exposing it as a C# namespace unless it is also matched by `useModuleFilesList`.
 _Avoid_: helper folder, shared library, model package
 
 **Calling example**:
@@ -97,11 +121,11 @@ The top-level `logs/` directory containing separate `build/` and `runtime/` part
 _Avoid_: output dir, bak, diagnostics file
 
 **Build-stage log**:
-A per-build file under `logs/build/<yyyy-MM-dd>/`, named `build_<module>_<HH_mm_ss>.log`, recording one **Build orchestrator** run including source backup, generation, compile, pack, and failure diagnostics.
+A per-build file under `logs/build/<yyyy-MM-dd>/`, named `build_<projectName>_<HH_mm_ss>.log`, recording one **Build orchestrator** run including source backup, generation, compile, pack, and failure diagnostics.
 _Avoid_: runtime log, stderr tail, build output
 
 **Runtime-stage log**:
-A per-start JSON Lines file under `logs/runtime/<yyyy-MM-dd>/`, named `runtime_<module>_<HH_mm_ss>.log`, recording significant backend lifecycle events, serious RPC failures, and explicit entries emitted through the **Business logging API**.
+A per-start JSON Lines file under `logs/runtime/<yyyy-MM-dd>/`, named `runtime_<projectName>_<HH_mm_ss>.log`, recording significant backend lifecycle events, serious RPC failures, and explicit entries emitted through the **Business logging API**.
 _Avoid_: build-stage log, RPC error response, backend stderr tail
 
 **Business logging API**:

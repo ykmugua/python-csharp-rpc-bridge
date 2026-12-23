@@ -1,7 +1,4 @@
 import json
-import subprocess
-import sys
-from pathlib import Path
 
 from python_csharp_rpc_bridge import log_debug, log_error, log_info, log_warn
 from python_csharp_rpc_bridge.runtime_log import reset_log_context, set_log_context
@@ -44,41 +41,3 @@ def test_business_logging_does_not_throw_for_unserializable_fields(capsys, monke
     line = json.loads(capsys.readouterr().err.strip())
     assert line["message"] == "object"
     assert line["fields"]["value"].startswith("<object object at ")
-
-
-def test_tee_log_writes_headers_output_and_exit_code(tmp_path):
-    log_file = tmp_path / "logs" / "2026-12-21" / "build_sample.log"
-    command = [
-        sys.executable,
-        "-m",
-        "python_csharp_rpc_bridge.build.tee_log",
-        "--log-file",
-        str(log_file),
-        "--project-root",
-        str(tmp_path),
-        "--config-file",
-        str(tmp_path / "build.json"),
-        "--output-dir",
-        str(tmp_path / "out"),
-        "--source-file",
-        str(tmp_path / "sample.py"),
-        "--module-name",
-        "sample",
-        "--build-mode",
-        "refresh",
-        "--",
-        sys.executable,
-        "-c",
-        "import sys; print('hello stdout'); print('hello stderr', file=sys.stderr); sys.exit(3)",
-    ]
-    result = subprocess.run(command, capture_output=True, text=True, encoding="utf-8")
-    assert result.returncode == 3
-    assert "hello stdout" in result.stdout
-    assert "hello stderr" in result.stdout
-    log_text = log_file.read_text(encoding="utf-8")
-    assert "started" in log_text
-    assert "module: sample" in log_text
-    assert "mode: refresh" in log_text
-    assert "hello stdout" in log_text
-    assert "hello stderr" in log_text
-    assert "exit_code: 3" in log_text

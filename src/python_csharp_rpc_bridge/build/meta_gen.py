@@ -29,60 +29,67 @@ def _built_at() -> str:
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
-def write_meta(module: str, exe_name: str, scanned: dict, out_dir: Path) -> dict:
+def write_meta(project: str, exe_name: str, scanned_modules: list[dict], out_dir: Path) -> dict:
     meta = {
-        "module": module,
+        "project": project,
         "exe_name": exe_name,
-        "source_hash": scanned["source_hash"],
         "built_at": _built_at(),
-        "functions": [
+        "modules": [
             {
-                "qualname": f["name"],
-                "params": _params(f["params"]),
-                "return_annotation": f["return_annotation"],
-                "doc": f["doc"],
-            }
-            for f in scanned["functions"]
-        ],
-        "classes": [
-            {
-                "name": c["name"],
-                "init_params": _params(c["init_params"]),
-                "fields": [
+                "name": module["name"],
+                "python_module": module["python_module"],
+                "namespace": module["namespace"],
+                "source_hash": module["source_hash"],
+                "functions": [
                     {
-                        "name": field["name"],
-                        "annotation": field["annotation"],
-                        "writable": field["writable"],
+                        "name": f["name"],
+                        "params": _params(f["params"]),
+                        "return_annotation": f["return_annotation"],
+                        "doc": f["doc"],
                     }
-                    for field in c.get("fields", [])
+                    for f in module["functions"]
                 ],
-                "methods": [
+                "classes": [
                     {
-                        "qualname": f"{c['name']}.{m['name']}",
-                        "name": m["name"],
-                        "params": _params(m["params"]),
-                        "return_annotation": m["return_annotation"],
-                        "doc": m["doc"],
+                        "name": c["name"],
+                        "init_params": _params(c["init_params"]),
+                        "fields": [
+                            {
+                                "name": field["name"],
+                                "annotation": field["annotation"],
+                                "writable": field["writable"],
+                            }
+                            for field in c.get("fields", [])
+                        ],
+                        "methods": [
+                            {
+                                "name": m["name"],
+                                "params": _params(m["params"]),
+                                "return_annotation": m["return_annotation"],
+                                "doc": m["doc"],
+                            }
+                            for m in c["methods"]
+                        ],
                     }
-                    for m in c["methods"]
+                    for c in module["classes"]
+                ],
+                "dtos": [
+                    {
+                        "name": dto["name"],
+                        "init_params": _params(dto["init_params"]),
+                        "fields": [
+                            {
+                                "name": field["name"],
+                                "annotation": field["annotation"],
+                                "writable": field["writable"],
+                            }
+                            for field in dto.get("fields", [])
+                        ],
+                    }
+                    for dto in module.get("dtos", [])
                 ],
             }
-            for c in scanned["classes"]
-        ],
-        "dtos": [
-            {
-                "name": dto["name"],
-                "init_params": _params(dto["init_params"]),
-                "fields": [
-                    {
-                        "name": field["name"],
-                        "annotation": field["annotation"],
-                        "writable": field["writable"],
-                    }
-                    for field in dto.get("fields", [])
-                ],
-            }
-            for dto in scanned.get("dtos", [])
+            for module in scanned_modules
         ],
     }
     out_dir.mkdir(parents=True, exist_ok=True)

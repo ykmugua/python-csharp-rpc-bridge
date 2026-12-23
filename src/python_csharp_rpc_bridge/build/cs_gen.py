@@ -5,6 +5,8 @@ import json
 import keyword
 from pathlib import Path
 
+from .discovery import upper_first
+
 BASE_TYPES = {"int", "float", "str", "bool", "datetime"}
 PY2CS = {
     "int": "int",
@@ -27,18 +29,27 @@ CSHARP_KEYWORDS = {
     "uint", "ulong", "unchecked", "unsafe", "ushort", "using", "virtual",
     "void", "volatile", "while",
 }
+RUNTIME_TYPE = "ModulePlatform.PyfRpc.Runtime"
 
 
 def _cs_id(name: str) -> str:
     return f"@{name}" if name in CSHARP_KEYWORDS or keyword.iskeyword(name) else name
 
 
+def _cs_class(name: str) -> str:
+    return _cs_id(upper_first(name))
+
+
 def _cs_property(name: str) -> str:
-    return _cs_id(name[0].upper() + name[1:])
+    return _cs_id(upper_first(name))
 
 
 def _cs_method(name: str) -> str:
-    return _cs_id(name[0].upper() + name[1:] + "_pyf")
+    return _cs_id(name)
+
+
+def _function_class_name(module_name: str) -> str:
+    return f"{_cs_class(module_name)}_Functions"
 
 
 def _annotation_rank(annotation: str) -> int:
@@ -55,13 +66,12 @@ def _annotation_leaf_type(annotation: str) -> str:
     return annotation
 
 
-
 def _cs_type(annotation: str, dto_names: set[str] | None = None) -> str:
     if annotation.startswith("list[") and annotation.endswith("]"):
         return f"{_cs_type(annotation[5:-1], dto_names)}[]"
     dto_names = dto_names or set()
     if annotation in dto_names:
-        return annotation
+        return _cs_class(annotation)
     return PY2CS[annotation]
 
 
@@ -124,35 +134,71 @@ def _xml_summary(doc: str) -> str:
     return "        /// <summary>\n        /// " + html.escape(summary, quote=False) + "\n        /// </summary>"
 
 
+def _validate_module_names(module: dict, dto_names: set[str]) -> None:
+    function_class_name = _function_class_name(module["name"])
+    for function in module["functions"]:
+        if _cs_method(function["name"]) == function_class_name:
+            raise ValueError(
+                f"{module['python_module']}: function {function['name']!r} conflicts with the generated "
+                f"{function_class_name} class."
+            )
+    for cls in module["classes"]:
+        cs_class = _cs_class(cls["name"])
+        if cs_class == function_class_name:
+            raise ValueError(
+                f"{module['python_module']}.{cls['name']}: class name conflicts with the generated "
+                f"{function_class_name} class."
+            )
+        if cls["name"] in dto_names:
+            continue
+        reserved = {"Create", "Dispose", "_instanceId", "_disposed"}
+        property_names = {_cs_property(field["name"]) for field in cls.get("fields", [])}
+        for method in cls["methods"]:
+            cs_method = _cs_method(method["name"])
+            if cs_method == cs_class:
+                raise ValueError(
+                    f"{module['python_module']}.{cls['name']}: method {method['name']!r} conflicts with its class name."
+                )
+            if cs_method in reserved:
+                raise ValueError(
+                    f"{module['python_module']}.{cls['name']}: method {method['name']!r} conflicts with a generated class member."
+                )
+            if cs_method in property_names:
+                raise ValueError(
+                    f"{module['python_module']}.{cls['name']}: method {method['name']!r} conflicts with a generated property."
+                )
+
+
 def _gen_methods(
     methods: list[dict],
+    module_name: str,
     class_name: str | None,
-    runtime_class: str,
+    *,
     instance_id: str | None = None,
     dto_names: set[str] | None = None,
 ) -> str:
     chunks = []
     for method in methods:
-        method_name = method.get("name") or method.get("qualname")
+        method_name = method["name"]
         cs_name = _cs_method(method_name)
-        rpc_name = f"{class_name}.{method_name}" if class_name else method_name
+        rpc_name = f"{module_name}.{class_name}.{method_name}" if class_name else f"{module_name}.{method_name}"
         ret_type = _ret_cs(method["return_annotation"], dto_names)
         if class_name is None:
-            invocation = f"{runtime_class}.Client.Invoke"
-            typed_invocation = f"{runtime_class}.Client.Invoke"
+            invocation = f"{RUNTIME_TYPE}.Client.Invoke"
+            typed_invocation = f"{RUNTIME_TYPE}.Client.Invoke"
             static_modifier = "static "
         else:
-            target_id = instance_id or f'{runtime_class}.GetDefaultInstanceId("{class_name}")'
-            invocation = f"{runtime_class}.Client.InvokeInstance"
-            typed_invocation = f"{runtime_class}.Client.InvokeInstance"
-            static_modifier = "" if instance_id else "static "
+            target_id = instance_id or "_instanceId"
+            invocation = f"{RUNTIME_TYPE}.Client.InvokeInstance"
+            typed_invocation = f"{RUNTIME_TYPE}.Client.InvokeInstance"
+            static_modifier = ""
         invoke_args = _rpc_string(rpc_name)
         if class_name is not None:
             invoke_args += f", {target_id}"
         signature = _strong_sig(method["params"], dto_names)
         args = _json_args_expr(method["params"], dto_names)
         if _has_output_params(method["params"]):
-            output_invocation = f"{runtime_class}.Client.InvokeWithOutputs"
+            output_invocation = f"{RUNTIME_TYPE}.Client.InvokeWithOutputs"
             if class_name is None:
                 output_args = f"{invoke_args}, {args}"
             else:
@@ -162,20 +208,20 @@ def _gen_methods(
                 f"{_xml_summary(method['doc'])}",
                 f"        public {static_modifier}{ret_type} {cs_name}({signature})",
                 "        {",
-                f"            var __pyf_response = {output_invocation}({output_args});",
+                f"            var __rpc_response = {output_invocation}({output_args});",
             ]
             for index, param in enumerate(output_params):
                 cs_type = _cs_type(param["annotation"], dto_names)
                 lines.append(
-                    f"            var __pyf_output_{index} = __pyf_response.GetOutput<{cs_type}>"
+                    f"            var __rpc_output_{index} = __rpc_response.GetOutput<{cs_type}>"
                     f"({json.dumps(param['name'])});"
                 )
             if ret_type != "void":
-                lines.append(f"            var __pyf_return = __pyf_response.GetResult<{ret_type}>({json.dumps(rpc_name)});")
+                lines.append(f"            var __rpc_return = __rpc_response.GetResult<{ret_type}>({json.dumps(rpc_name)});")
             for index, param in enumerate(output_params):
-                lines.append(f"            {_cs_id(param['name'])} = __pyf_output_{index};")
+                lines.append(f"            {_cs_id(param['name'])} = __rpc_output_{index};")
             if ret_type != "void":
-                lines.append("            return __pyf_return;")
+                lines.append("            return __rpc_return;")
             lines.append("        }")
             chunks.append("\n".join(lines))
         elif ret_type == "void":
@@ -199,10 +245,10 @@ using System;
 using System.Text.Json.Nodes;
 using ModulePlatform.PyfRpc;
 
-namespace ModulePlatform
+namespace ModulePlatform.PyfRpc
 {{
-    /// <summary>Manages the Python backend for this module.</summary>
-    public static class {module}Runtime
+    /// <summary>Manages the Python backend for this target.</summary>
+    public static class Runtime
     {{
         private static StdioRpcClient? _client;
         private static bool _started;
@@ -250,11 +296,12 @@ namespace ModulePlatform
             }}
         }}
 
-        internal static string CreateInstance(string className, JsonObject initParams)
+        internal static string CreateInstance(string moduleName, string className, JsonObject initParams)
         {{
             var instanceId = Guid.NewGuid().ToString("N");
             Client.Invoke("__instance", new JsonObject
             {{
+                ["module_name"] = moduleName,
                 ["class_name"] = className,
                 ["instance_id"] = instanceId,
                 ["init_params"] = initParams
@@ -262,9 +309,10 @@ namespace ModulePlatform
             return instanceId;
         }}
 
-        internal static void DestroyInstance(string className, string instanceId) =>
+        internal static void DestroyInstance(string moduleName, string className, string instanceId) =>
             Client.Invoke("__dispose_instance", new JsonObject
             {{
+                ["module_name"] = moduleName,
                 ["class_name"] = className,
                 ["instance_id"] = instanceId
             }});
@@ -356,10 +404,10 @@ using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ModulePlatform
+namespace {namespace}
 {{
     /// <summary>Provides access to the Python functions in this module.</summary>
-    public static class {module}Functions
+    public static class {class_name}
     {{
 {methods}
     }}
@@ -369,12 +417,13 @@ namespace ModulePlatform
 CLASS_TEMPLATE = """// <auto-generated/> Do not edit.
 #nullable enable
 using System;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ModulePlatform
+namespace {namespace}
 {{
-    /// <summary>Represents an independent Python {class_name} instance.</summary>
+    /// <summary>Represents an independent Python {python_class_name} instance.</summary>
     public sealed class {class_name} : IDisposable
     {{
         private readonly string _instanceId;
@@ -382,12 +431,12 @@ namespace ModulePlatform
 
         private {class_name}(string instanceId) => _instanceId = instanceId;
 
-        /// <summary>Creates a Python {class_name} instance.</summary>
+        /// <summary>Creates a Python {python_class_name} instance.</summary>
         public static {class_name} Create({factory_signature})
         {{
             var initParams = new JsonObject();
 {factory_init}
-            var instanceId = {module}Runtime.CreateInstance("{class_name}", initParams);
+            var instanceId = ModulePlatform.PyfRpc.Runtime.CreateInstance("{python_module}", "{python_class_name}", initParams);
             return new {class_name}(instanceId);
         }}
 
@@ -396,7 +445,7 @@ namespace ModulePlatform
         {{
             if (_disposed)
                 return;
-            {module}Runtime.DestroyInstance("{class_name}", _instanceId);
+            ModulePlatform.PyfRpc.Runtime.DestroyInstance("{python_module}", "{python_class_name}", _instanceId);
             _disposed = true;
         }}
 
@@ -412,9 +461,9 @@ DTO_TEMPLATE = """// <auto-generated/> Do not edit.
 using System;
 using System.Text.Json.Serialization;
 
-namespace ModulePlatform
+namespace {namespace}
 {{
-    /// <summary>Represents the by-value Python DTO {class_name}.</summary>
+    /// <summary>Represents the by-value Python DTO {python_class_name}.</summary>
     public sealed class {class_name}
     {{
 {properties}
@@ -463,17 +512,22 @@ def _dto_properties(class_info: dict, dto_names: set[str] | None = None) -> str:
     return "\n\n".join(lines)
 
 
-def _gen_properties(fields: list[dict], class_name: str, runtime_class: str, dto_names: set[str] | None = None) -> str:
+def _gen_properties(
+    fields: list[dict],
+    module_name: str,
+    class_name: str,
+    dto_names: set[str] | None = None,
+) -> str:
     properties = []
     for field in fields:
         name = _cs_property(field["name"])
         cs_type = _cs_type(field["annotation"], dto_names)
         request = (
-            f'new JsonObject {{ ["class_name"] = "{class_name}", '
-            f'["member_name"] = "{field["name"]}" }}'
+            f'new JsonObject {{ ["module_name"] = "{module_name}", '
+            f'["class_name"] = "{class_name}", ["member_name"] = "{field["name"]}" }}'
         )
         getter = (
-            f'{runtime_class}.Client.Invoke<{cs_type}>('
+            f'{RUNTIME_TYPE}.Client.Invoke<{cs_type}>('
             f'"__get_member", {request}, instanceId: _instanceId)'
         )
         access = "read and write" if field["writable"] else "read-only"
@@ -481,15 +535,16 @@ def _gen_properties(fields: list[dict], class_name: str, runtime_class: str, dto
         if field["writable"]:
             value = _json_expr("value", field["annotation"], dto_names)
             setter_request = (
-                f'new JsonObject {{ ["class_name"] = "{class_name}", '
-                f'["member_name"] = "{field["name"]}", ["value"] = {value} }}'
+                f'new JsonObject {{ ["module_name"] = "{module_name}", '
+                f'["class_name"] = "{class_name}", ["member_name"] = "{field["name"]}", '
+                f'["value"] = {value} }}'
             )
             properties.append(
                 f"        /// <summary>{html.escape(summary, quote=False)}</summary>\n"
                 f"        public {cs_type} {name}\n"
                 f"        {{\n"
                 f"            get => {getter};\n"
-                f"            set => _ = {runtime_class}.Client.InvokeRaw("
+                f"            set => _ = {RUNTIME_TYPE}.Client.InvokeRaw("
                 f'"__set_member", {setter_request}, instanceId: _instanceId);\n'
                 f"        }}"
             )
@@ -503,42 +558,56 @@ def _gen_properties(fields: list[dict], class_name: str, runtime_class: str, dto
 
 def gen_csharp(meta: dict, out_dir: Path) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
-    module = "".join(part.capitalize() for part in meta["module"].split("_"))
-    dto_names = {dto["name"] for dto in meta.get("dtos", [])}
+    project = meta["project"]
     runtime = RUNTIME_TEMPLATE.format(
-        module=module,
         exe_name=json.dumps(meta["exe_name"]),
-        server_script_name=json.dumps(f'{meta["module"]}_rpc_server.py'),
+        server_script_name=json.dumps(f"{project}_rpc_server.py"),
     )
-    (out_dir / f"{module}Runtime.cs").write_text(runtime, encoding="utf-8", newline="\n")
+    (out_dir / "Runtime.cs").write_text(runtime, encoding="utf-8", newline="\n")
 
-    functions = FUNCTIONS_TEMPLATE.format(
-        module=module,
-        methods=_gen_methods(meta["functions"], None, f"{module}Runtime", dto_names=dto_names),
-    )
-    (out_dir / f"{module}Functions.cs").write_text(functions, encoding="utf-8", newline="\n")
+    for module in meta["modules"]:
+        module_dir = out_dir / module["name"]
+        module_dir.mkdir(parents=True, exist_ok=True)
+        dto_names = {dto["name"] for dto in module.get("dtos", [])}
+        _validate_module_names(module, dto_names)
+        namespace = module["namespace"]
+        python_module = module["python_module"]
+        function_class_name = _function_class_name(module["name"])
 
-    proxy_classes = [cls for cls in meta["classes"] if cls["name"] not in dto_names]
-    for cls in proxy_classes:
-        generated = CLASS_TEMPLATE.format(
-            module=module,
-            class_name=cls["name"],
-            factory_signature=_factory_signature(cls, dto_names),
-            factory_init=_factory_init(cls, dto_names),
-            properties=_gen_properties(cls.get("fields", []), cls["name"], f"{module}Runtime", dto_names),
-            methods=_gen_methods(
-                cls["methods"], cls["name"], f"{module}Runtime", instance_id="_instanceId", dto_names=dto_names
-            ),
+        functions = FUNCTIONS_TEMPLATE.format(
+            namespace=namespace,
+            class_name=function_class_name,
+            methods=_gen_methods(module["functions"], python_module, None, dto_names=dto_names),
         )
-        (out_dir / f"{cls['name']}.cs").write_text(generated, encoding="utf-8", newline="\n")
-        obsolete_proxy = out_dir / f"{cls['name']}Instance.cs"
-        if obsolete_proxy.exists():
-            obsolete_proxy.unlink()
+        (module_dir / "Functions.cs").write_text(functions, encoding="utf-8", newline="\n")
 
-    for dto in meta.get("dtos", []):
-        generated = DTO_TEMPLATE.format(
-            class_name=dto["name"],
-            properties=_dto_properties(dto, dto_names),
-        )
-        (out_dir / f"{dto['name']}.cs").write_text(generated, encoding="utf-8", newline="\n")
+        proxy_classes = [cls for cls in module["classes"] if cls["name"] not in dto_names]
+        for cls in proxy_classes:
+            class_name = _cs_class(cls["name"])
+            generated = CLASS_TEMPLATE.format(
+                namespace=namespace,
+                class_name=class_name,
+                python_class_name=cls["name"],
+                python_module=python_module,
+                factory_signature=_factory_signature(cls, dto_names),
+                factory_init=_factory_init(cls, dto_names),
+                properties=_gen_properties(cls.get("fields", []), python_module, cls["name"], dto_names),
+                methods=_gen_methods(
+                    cls["methods"],
+                    python_module,
+                    cls["name"],
+                    instance_id="_instanceId",
+                    dto_names=dto_names,
+                ),
+            )
+            (module_dir / f"{class_name}.cs").write_text(generated, encoding="utf-8", newline="\n")
 
+        for dto in module.get("dtos", []):
+            class_name = _cs_class(dto["name"])
+            generated = DTO_TEMPLATE.format(
+                namespace=namespace,
+                class_name=class_name,
+                python_class_name=dto["name"],
+                properties=_dto_properties(dto, dto_names),
+            )
+            (module_dir / f"{class_name}.cs").write_text(generated, encoding="utf-8", newline="\n")

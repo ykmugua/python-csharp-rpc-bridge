@@ -1,7 +1,5 @@
-from python_csharp_rpc_bridge import Ref, Out
-from python_csharp_rpc_bridge import log_info, log_warn, log_error
-import random
 import requests
+from python_csharp_rpc_bridge import log_info
 
 
 def send_hearbeats(device_id: str, stationunit: str) -> bool:
@@ -23,6 +21,7 @@ def send_test_start(
         "fixtureunit": fixtureunit,
         "barcode": barcode,
     }
+    log_info(f"send_test_start:{body}")
     response = requests.post(url, json=body, headers=headers)
     return response.status_code == 200
 
@@ -39,14 +38,6 @@ def send_test_end(
         "barcode": barcode,
         "result": result,
     }
+    log_info(f"send_test_end:{body}")
     response = requests.post(url, json=body, headers=headers)
     return response.status_code == 200
-
-
-def random_num() -> float:
-    return random.uniform(-5.0, -3.0)
-
-
-def random_num_out(data: Ref[float]) -> bool:
-    data.value = random.uniform(-5.0, -3.0)
-    return True

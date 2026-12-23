@@ -1,128 +1,176 @@
 {
-  "module": "sample",
+  "project": "sample",
   "exe_name": "sample_rpc.exe",
-  "source_hash": "a67c0e14f373dcd6df609520763f371b84714e5f7ecf713e6e332f41cf80861a",
-  "built_at": "1970-01-01T00:00:00+00:00",
-  "functions": [
+  "built_at": "2026-12-23T08:59:30+00:00",
+  "modules": [
     {
-      "qualname": "send_hearbeats",
-      "params": [
+      "name": "clac",
+      "python_module": "modules.clac",
+      "namespace": "Py.Clac",
+      "source_hash": "574447563d38fc4e55160a4682484ec667d099449a544ce8ab6f4ab5d9a0d386",
+      "functions": [
         {
-          "name": "device_id",
-          "annotation": "str",
-          "direction": "in",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "stationunit",
-          "annotation": "str",
-          "direction": "in",
-          "has_default": false,
-          "default": null
+          "name": "add",
+          "params": [
+            {
+              "name": "a",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "b",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "int",
+          "doc": "Return the sum of two integers."
         }
       ],
-      "return_annotation": "bool",
-      "doc": ""
+      "classes": [],
+      "dtos": []
     },
     {
-      "qualname": "send_test_start",
-      "params": [
+      "name": "mes_api",
+      "python_module": "modules.mes_api",
+      "namespace": "Py.Mes_api",
+      "source_hash": "880996e54d2a1a052be0829073056930b73f03b40b5f08f59da44bf3ab128260",
+      "functions": [
         {
-          "name": "device_id",
-          "annotation": "str",
-          "direction": "in",
-          "has_default": false,
-          "default": null
+          "name": "send_hearbeats",
+          "params": [
+            {
+              "name": "device_id",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stationunit",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": ""
         },
         {
-          "name": "stationunit",
-          "annotation": "int",
-          "direction": "in",
-          "has_default": false,
-          "default": null
+          "name": "send_test_start",
+          "params": [
+            {
+              "name": "device_id",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stationunit",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixtureunit",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "barcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": ""
         },
         {
-          "name": "fixtureunit",
-          "annotation": "int",
-          "direction": "in",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "barcode",
-          "annotation": "str",
-          "direction": "in",
-          "has_default": false,
-          "default": null
+          "name": "send_test_end",
+          "params": [
+            {
+              "name": "device_id",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stationunit",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixtureunit",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "barcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "result",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": ""
         }
       ],
-      "return_annotation": "bool",
-      "doc": ""
+      "classes": [],
+      "dtos": []
     },
     {
-      "qualname": "send_test_end",
-      "params": [
+      "name": "sample",
+      "python_module": "modules.sample",
+      "namespace": "Py.Sample",
+      "source_hash": "846c14c8867b94c8730068eb2101a72114fe3a42bfc585e5da326782bf59b8b5",
+      "functions": [
         {
-          "name": "device_id",
-          "annotation": "str",
-          "direction": "in",
-          "has_default": false,
-          "default": null
+          "name": "random_num",
+          "params": [],
+          "return_annotation": "float",
+          "doc": ""
         },
         {
-          "name": "stationunit",
-          "annotation": "int",
-          "direction": "in",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "fixtureunit",
-          "annotation": "int",
-          "direction": "in",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "barcode",
-          "annotation": "str",
-          "direction": "in",
-          "has_default": false,
-          "default": null
-        },
-        {
-          "name": "result",
-          "annotation": "int",
-          "direction": "in",
-          "has_default": false,
-          "default": null
+          "name": "random_num_out",
+          "params": [
+            {
+              "name": "data",
+              "annotation": "float",
+              "direction": "ref",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": ""
         }
       ],
-      "return_annotation": "bool",
-      "doc": ""
-    },
-    {
-      "qualname": "random_num",
-      "params": [],
-      "return_annotation": "float",
-      "doc": ""
-    },
-    {
-      "qualname": "random_num_out",
-      "params": [
-        {
-          "name": "data",
-          "annotation": "float",
-          "direction": "ref",
-          "has_default": false,
-          "default": null
-        }
-      ],
-      "return_annotation": "bool",
-      "doc": ""
+      "classes": [],
+      "dtos": []
     }
-  ],
-  "classes": [],
-  "dtos": []
+  ]
 }

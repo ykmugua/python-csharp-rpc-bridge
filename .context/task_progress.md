@@ -89,3 +89,14 @@
 - `examples\generation\build.json`：第二个输出根改为 `%RPC_PROJECT_ROOT%\examples\out`（保留第一个 I: 路径）。
 - 同步 README、GLOSSARY、需求说明、项目介绍、AI 生成规范，并补充 `tests\test_build_config.py` 与 `tests\test_build_cli.py` 的占位符/环境变量/CLI 集成测试；sample 的生成 Python 源文件与 meta.json 同步更新。
 - 验证：`uv run --locked --project . python -m pytest -q` -> 92 passed；`python -m python_csharp_rpc_bridge.build.config --project-root E:\personal\xqk\python-csharp-rpc-bridge examples\generation\build.json` 输出 I:\... 与 E:\... 两个根；不传项目根且无环境变量时返回明确错误。
+
+## 多模块项目配置与命名空间重构（2026-12-23）
+
+- `build.json` 切换为 `useProject` + `projectList`，每项包含 `projectName`、`useModuleFilesList`、`outputPathList`；模块文件支持精确路径与 glob（`*`/`?`/`**`），自动去重并跳过 `__init__.py`、`_` 开头文件和目录、`__pycache__`/`generated`/`bak`。
+- `useProject` 为空或找不到对应项目时，列出 `projectList` 并输入数字选择；有效 `useProject` 直接构建。
+- 一个项目生成一个 DLL 和一个 Python RPC 后端；匹配到的每个 `.py` 文件映射为 `Py.<首字符大写文件名>` 命名空间，函数类命名为 `<首字符大写文件名>_Functions`，函数名保持 Python 原名且无 `_pyf`；DTO/有状态类位于模块命名空间，类名首字符大写。
+- 运行引擎入口统一为 `ModulePlatform.PyfRpc.Runtime`，不再生成 `<模块名>Runtime`。
+- 模块支持 `__all__` 控制函数和 DTO/有状态类；`Ref/Out`、DTO、数组、实例方法等规则按模块作用域解析，跨模块 DTO 引用暂不支持。
+- 删除旧 `wrapperSources` 自动包装注入与 `tee_log.py`；`sample.py`、`mes_api.py`、`clac.py` 位于 `examples/generation/modules/`，`sample_demo.py` 位于 `examples/python/`。
+- 同步更新 CI、README、需求说明、项目介绍、AI 规范、GLOSSARY、ADR 0007 和自动化测试；重新生成 `examples/generation/sample/generated` 与 `examples/generation/demo/generated`。
+- 验证：`pytest -q` 115 passed；按 CI 命令生成 artifact 后 `git status --porcelain` 无变更；C# 桥接库与示例编译通过（0 warnings/errors）。

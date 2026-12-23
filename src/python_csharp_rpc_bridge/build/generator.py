@@ -1,44 +1,50 @@
 from __future__ import annotations
 
 import argparse
+import keyword
 import re
 import subprocess
 import sys
 from pathlib import Path
 
 from .cs_gen import gen_csharp
+from .dependencies import copy_local_dependencies
+from .discovery import copy_project_modules, scan_project
 from .errors import ScanError
 from .meta_gen import write_meta
 from .rpc_gen import gen_rpc_server
-from .scanner import scan_module
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_SAMPLE_ROOT = ROOT / "examples" / "generation" / "sample"
-DEFAULT_BUSINESS = ROOT / "examples" / "generation" / "sample.py"
-CSHARP_GENERATED = DEFAULT_SAMPLE_ROOT / "generated" / "csharp"
-MODULE_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+PROJECT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
-def build_module(
-    module: str,
-    business: Path,
+def build_project(
+    project: str,
+    module_files: list[str],
     out_dir: Path,
     csharp_generated_dir: Path,
     *,
+    generation_dir: Path,
     nuitka: bool = False,
     nuitka_zig: bool = False,
 ) -> None:
-    if not MODULE_RE.fullmatch(module):
-        raise ValueError(f"Not a valid Python module name: {module}")
-    if not business.is_file():
-        raise FileNotFoundError(f"Missing business module: {business}")
+    if not PROJECT_RE.fullmatch(project) or keyword.iskeyword(project):
+        raise ValueError(f"Not a valid project name: {project}")
+    generation_dir = Path(generation_dir).resolve()
+    if not module_files:
+        raise ValueError("[RPC-SCAN-PROJECT] At least one module file pattern is required.")
 
-    scanned = scan_module(business)
-    exe_name = f"{module}_rpc.exe"
-    meta = write_meta(module, exe_name, scanned, out_dir)
-    rpc_server = gen_rpc_server(scanned, business, out_dir)
+    scanned_modules = scan_project(generation_dir, module_files)
+    exe_name = f"{project}_rpc.exe"
+    meta = write_meta(project, exe_name, scanned_modules, out_dir)
+    rpc_server = gen_rpc_server(project, scanned_modules, out_dir)
+    copy_project_modules(generation_dir, scanned_modules, out_dir)
+    for module in scanned_modules:
+        copy_local_dependencies(module["source_file"], out_dir, dependency_root=generation_dir)
     gen_csharp(meta, csharp_generated_dir)
-    print(f"[ok] {module}: generated metadata, RPC server, and C# facade")
+    print(
+        f"[ok] {project}: generated {len(scanned_modules)} module(s), RPC server, and C# namespaces"
+    )
 
     if nuitka:
         command = [
@@ -58,56 +64,41 @@ def build_module(
 
 
 def _run(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Generate RPC backends and C# facades.")
-    parser.add_argument("module", nargs="?", help="Module name (defaults to the source file name).")
-    parser.add_argument("--nuitka", action="store_true", help="Package the selected backend as a one-file executable.")
+    parser = argparse.ArgumentParser(description="Generate RPC backends and C# namespaces for one build project.")
+    parser.add_argument("--project", required=True, help="Project name from build.json.")
+    parser.add_argument(
+        "--generation-dir",
+        type=Path,
+        default=ROOT / "examples" / "generation",
+        help="Directory containing build.json and source packages.",
+    )
+    parser.add_argument(
+        "--module-file",
+        action="append",
+        default=[],
+        help="Module file path or glob relative to the generation directory; may be repeated.",
+    )
+    parser.add_argument("--output-root", required=True, type=Path, help="Write generated files under this directory.")
+    parser.add_argument("--nuitka", action="store_true", help="Package the project backend as a one-file executable.")
     parser.add_argument(
         "--nuitka-zig",
         action="store_true",
         help="Use Nuitka's Zig compiler backend (requires --nuitka).",
     )
-    parser.add_argument(
-        "--source-file",
-        type=Path,
-        help="Build a standalone module from a Python source file.",
-    )
-    parser.add_argument(
-        "--output-root",
-        type=Path,
-        help="Write standalone generated files under this directory.",
-    )
     args = parser.parse_args(argv)
-
     if args.nuitka_zig and not args.nuitka:
         parser.error("--nuitka-zig requires --nuitka.")
+    if not args.module_file:
+        parser.error("--module-file is required at least once.")
 
-    if args.source_file is not None or args.output_root is not None:
-        if args.source_file is None or args.output_root is None:
-            parser.error("--source-file and --output-root must be used together.")
-        if args.module is not None:
-            parser.error("Standalone source builds cannot be combined with a positional module name.")
-        source_file = args.source_file.resolve()
-        module = source_file.stem
-        if not MODULE_RE.fullmatch(module):
-            parser.error(f"Source file name is not a valid Python module name: {module}")
-        output_root = args.output_root.resolve()
-        build_module(
-            module,
-            source_file,
-            output_root / "generated" / "python",
-            output_root / "generated" / "csharp",
-            nuitka=args.nuitka,
-            nuitka_zig=args.nuitka_zig,
-        )
-        return 0
-
-    business = DEFAULT_BUSINESS
-    out_dir = DEFAULT_SAMPLE_ROOT / "generated" / "python"
-    build_module(
-        args.module or business.stem,
-        business,
-        out_dir,
-        CSHARP_GENERATED,
+    generation_dir = args.generation_dir.resolve()
+    output_root = args.output_root.resolve()
+    build_project(
+        args.project,
+        args.module_file,
+        output_root / "generated" / "python",
+        output_root / "generated" / "csharp",
+        generation_dir=generation_dir,
         nuitka=args.nuitka,
         nuitka_zig=args.nuitka_zig,
     )

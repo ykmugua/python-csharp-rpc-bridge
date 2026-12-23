@@ -53,10 +53,15 @@ def _imports(path: Path, root: Path) -> list[str]:
     return imports
 
 
-def copy_local_dependencies(source: Path, output_dir: Path) -> list[Path]:
+def copy_local_dependencies(
+    source: Path,
+    output_dir: Path,
+    *,
+    dependency_root: Path | None = None,
+) -> list[Path]:
     """Copy recursively imported local Python modules beside the generated backend."""
-    root = source.parent.resolve()
     source = source.resolve()
+    root = (dependency_root or source.parent).resolve()
     reserved = {
         output_dir / source.name,
         output_dir / f"{source.stem}_rpc_server.py",

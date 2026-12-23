@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import argparse
-import keyword
 import os
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 from dataclasses import dataclass
 from datetime import datetime
@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import BinaryIO, Callable, TextIO
 from uuid import uuid4
 
-from .config import BuildConfigError, read_output_roots
+from .config import BuildConfig, BuildConfigError, load_build_config
+from .discovery import discover_module_files
 from .errors import ScanError
 
 MODES = {
@@ -36,8 +37,8 @@ class BuildRequest:
     project_root: Path
     generation_dir: Path
     config_file: Path
-    source_file: Path
-    module: str
+    project: str
+    module_files: tuple[str, ...]
     mode: str
     output_root: Path
 
@@ -92,8 +93,8 @@ class BuildLogger:
             f"[{stamp}] [build] project_root: {request.project_root}",
             f"[{stamp}] [build] config_file: {request.config_file}",
             f"[{stamp}] [build] output_dir: {request.output_root}",
-            f"[{stamp}] [build] source_file: {request.source_file}",
-            f"[{stamp}] [build] module: {request.module}",
+            f"[{stamp}] [build] project: {request.project}",
+            f"[{stamp}] [build] module_files: {', '.join(request.module_files)}",
             f"[{stamp}] [build] mode: {request.mode}",
         ]
         self.write("\n".join(lines) + "\n")
@@ -136,45 +137,51 @@ class BuildLogger:
         self._handle.close()
 
 
-def create_source_backup(
-    source_file: Path,
+def create_project_backup(
+    module_files: list[Path],
+    generation_dir: Path,
     backup_dir: Path,
-    module: str,
+    project: str,
     *,
     now: datetime | None = None,
 ) -> Path:
-    """Copy the selected source to bak/<module>_<yyyyMMdd_HHmmss>[_N].py."""
-    source_file = Path(source_file)
+    """Copy all project source modules into bak/<project>_<yyyyMMdd_HHmmss>[_N]/."""
+    generation_dir = Path(generation_dir).resolve()
     backup_dir = Path(backup_dir)
     backup_dir.mkdir(parents=True, exist_ok=True)
     stamp = (now or datetime.now()).strftime("%Y%m%d_%H%M%S")
     index = 0
     while True:
         suffix = "" if index == 0 else f"_{index}"
-        candidate = backup_dir / f"{module}_{stamp}{suffix}.py"
+        candidate = backup_dir / f"{project}_{stamp}{suffix}"
         try:
-            with candidate.open("xb") as destination, source_file.open("rb") as source:
-                shutil.copyfileobj(source, destination)
+            candidate.mkdir()
         except FileExistsError:
             index += 1
             continue
+        try:
+            for source_file in module_files:
+                relative = Path(source_file).resolve().relative_to(generation_dir)
+                destination = candidate / relative
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source_file, destination)
         except Exception:
-            candidate.unlink(missing_ok=True)
+            shutil.rmtree(candidate, ignore_errors=True)
             raise
         return candidate
 
 
 def create_build_log_file(
     project_root: Path,
-    module: str,
+    project: str,
     *,
     now: datetime | None = None,
 ) -> tuple[Path, BinaryIO]:
-    """Reserve logs/build/<yyyy-MM-dd>/build_<module>_<HH_mm_ss>[_N].log."""
+    """Reserve logs/build/<yyyy-MM-dd>/build_<project>_<HH_mm_ss>[_N].log."""
     moment = now or datetime.now()
     day_dir = Path(project_root) / "logs" / "build" / moment.strftime("%Y-%m-%d")
     day_dir.mkdir(parents=True, exist_ok=True)
-    stem = f"build_{module}_{moment.strftime('%H_%M_%S')}"
+    stem = f"build_{project}_{moment.strftime('%H_%M_%S')}"
     index = 0
     while True:
         suffix = "" if index == 0 else f"_{index}"
@@ -192,20 +199,162 @@ def write_log_pointer(pointer: Path, log_path: Path) -> None:
     pointer.write_text(f"{Path(log_path).resolve()}\n", encoding="utf-8")
 
 
+_WINDOWS_LOCK_ERRORS = {5, 32}
+
+
+def _is_windows_lock_error(exc: OSError) -> bool:
+    return getattr(exc, "winerror", None) in _WINDOWS_LOCK_ERRORS
+
+
+def _run_with_windows_lock_retry(
+    operation: Callable[[], None],
+    *,
+    attempts: int = 15,
+    delay_seconds: float = 0.2,
+) -> None:
+    """Run a filesystem operation, retrying transient Windows sharing violations."""
+    for attempt in range(attempts):
+        try:
+            operation()
+            return
+        except OSError as exc:
+            if not _is_windows_lock_error(exc) or attempt == attempts - 1:
+                raise
+            time.sleep(delay_seconds)
+
+
+def _rename_with_retry(
+    source: Path,
+    destination: Path,
+    *,
+    attempts: int = 15,
+    delay_seconds: float = 0.2,
+) -> None:
+    _run_with_windows_lock_retry(
+        lambda: source.rename(destination),
+        attempts=attempts,
+        delay_seconds=delay_seconds,
+    )
+
+
+def _copy_file_with_retry(source: Path, destination: Path) -> None:
+    temporary = destination.with_name(f".{destination.name}.tmp-{uuid4().hex}")
+    try:
+        _run_with_windows_lock_retry(lambda: shutil.copy2(source, temporary))
+        _run_with_windows_lock_retry(lambda: os.replace(temporary, destination))
+    finally:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _copy_directory_with_retry(source: Path, destination: Path) -> None:
+    def copy() -> None:
+        if destination.exists():
+            shutil.rmtree(destination)
+        shutil.copytree(source, destination)
+
+    _run_with_windows_lock_retry(copy)
+
+
+def _sync_directory_contents(source_root: Path, destination_root: Path) -> None:
+    """Update destination_root in place so directory watchers keep valid handles."""
+    destination_root.mkdir(parents=True, exist_ok=True)
+    source_entries = list(source_root.rglob("*"))
+    source_directories = sorted(
+        (entry for entry in source_entries if entry.is_dir()),
+        key=lambda entry: len(entry.parts),
+    )
+    source_files = sorted(entry for entry in source_entries if entry.is_file())
+
+    for source_directory in source_directories:
+        relative = source_directory.relative_to(source_root)
+        destination_directory = destination_root / relative
+        if destination_directory.exists() and not destination_directory.is_dir():
+            _run_with_windows_lock_retry(lambda path=destination_directory: path.unlink())
+        destination_directory.mkdir(parents=True, exist_ok=True)
+
+    for source_file in source_files:
+        relative = source_file.relative_to(source_root)
+        destination_file = destination_root / relative
+        destination_file.parent.mkdir(parents=True, exist_ok=True)
+        if destination_file.is_dir():
+            _run_with_windows_lock_retry(
+                lambda path=destination_file: shutil.rmtree(path)
+            )
+        _copy_file_with_retry(source_file, destination_file)
+
+    desired = {entry.relative_to(source_root) for entry in source_entries}
+    destination_entries = sorted(
+        destination_root.rglob("*"),
+        key=lambda entry: len(entry.parts),
+        reverse=True,
+    )
+    for destination_entry in destination_entries:
+        relative = destination_entry.relative_to(destination_root)
+        if relative in desired:
+            continue
+        if destination_entry.is_dir():
+            _run_with_windows_lock_retry(lambda path=destination_entry: path.rmdir())
+        else:
+            _run_with_windows_lock_retry(lambda path=destination_entry: path.unlink())
+
+
+def _replace_generated_directory_in_place(
+    staged_generated: Path,
+    final_generated: Path,
+) -> None:
+    backup = final_generated.with_name(f".{final_generated.name}.backup-{uuid4().hex}")
+    try:
+        _copy_directory_with_retry(final_generated, backup)
+        _sync_directory_contents(staged_generated, final_generated)
+    except Exception:
+        if backup.exists():
+            try:
+                _sync_directory_contents(backup, final_generated)
+            except OSError:
+                pass
+        raise
+    finally:
+        if backup.exists():
+            shutil.rmtree(backup, ignore_errors=True)
+
+
+def _replacement_error(final_generated: Path, exc: Exception) -> BuildError:
+    return BuildError(
+        f"Failed to replace generated directory {final_generated}: {exc}\n"
+        "The directory may be in use by an IDE, file scanner, or running backend. "
+        "Close programs that are scanning or using it, then retry."
+    )
+
+
 def replace_generated_directory(staged_generated: Path, final_generated: Path) -> None:
     """Replace generated/ only after a complete staged generation succeeds."""
     if not staged_generated.is_dir():
         raise BuildError(f"Staged generated directory is missing: {staged_generated}")
     old_generated: Path | None = None
-    if final_generated.exists():
-        old_generated = final_generated.with_name(f".{final_generated.name}.old-{uuid4().hex}")
-        final_generated.rename(old_generated)
     try:
-        staged_generated.rename(final_generated)
+        if final_generated.exists():
+            old_generated = final_generated.with_name(f".{final_generated.name}.old-{uuid4().hex}")
+            try:
+                _rename_with_retry(final_generated, old_generated)
+            except OSError as exc:
+                if _is_windows_lock_error(exc):
+                    # IDEs such as VS Code can hold a read handle on generated
+                    # subdirectories, which prevents renaming the parent. Update
+                    # the files in place instead of requiring the editor to close.
+                    _replace_generated_directory_in_place(staged_generated, final_generated)
+                    return
+                raise
+        _rename_with_retry(staged_generated, final_generated)
     except Exception as exc:
         if old_generated is not None and old_generated.exists() and not final_generated.exists():
-            old_generated.rename(final_generated)
-        raise BuildError(f"Failed to replace generated directory: {exc}") from exc
+            try:
+                _rename_with_retry(old_generated, final_generated)
+            except OSError:
+                pass
+        raise _replacement_error(final_generated, exc) from exc
     if old_generated is not None:
         if old_generated.is_dir():
             shutil.rmtree(old_generated, ignore_errors=True)
@@ -214,7 +363,7 @@ def replace_generated_directory(staged_generated: Path, final_generated: Path) -
 
 
 def copy_python_sources(generated_python: Path, output_root: Path) -> int:
-    copied = 0
+    desired: set[Path] = set()
     for source in sorted(generated_python.rglob("*.py")):
         relative = source.relative_to(generated_python)
         if any(
@@ -225,11 +374,14 @@ def copy_python_sources(generated_python: Path, output_root: Path) -> int:
         destination = output_root / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, destination)
-        copied += 1
-    if copied == 0:
+        desired.add(relative)
+    if not desired:
         raise BuildError(f"No generated Python files were found under {generated_python}.")
-    return copied
-
+    for existing in sorted(output_root.rglob("*.py"), reverse=True):
+        relative = existing.relative_to(output_root)
+        if relative not in desired:
+            existing.unlink(missing_ok=True)
+    return len(desired)
 
 def configure_zig(toolchain_root: Path, env: dict[str, str]) -> Path:
     candidates = sorted(
@@ -256,32 +408,34 @@ def configure_zig(toolchain_root: Path, env: dict[str, str]) -> Path:
     return zig_dir
 
 
-def select_source_file(
-    generation_dir: Path,
+def select_build_project(
+    config: BuildConfig,
     input_fn: Callable[[str], str] = input,
     output: TextIO | None = None,
-) -> Path | None:
+) -> str | None:
     out = output or sys.stdout
-    files = sorted(
-        (path for path in Path(generation_dir).iterdir() if path.is_file() and path.suffix.lower() == ".py"),
-        key=lambda path: path.name.casefold(),
-    )
-    print(f"Python files in {generation_dir}:", file=out)
-    if not files:
-        print("No Python source files were found beside this build entry.", file=out)
-        return None
-    for index, source in enumerate(files, start=1):
-        print(f"  {index}. {source.name}", file=out)
-    raw = _read_input(input_fn, "Select a Python file by number: ")
+    if config.use_project is not None and config.use_project in config.projects:
+        return config.use_project
+    if config.use_project is not None:
+        print(
+            f"Configured useProject {config.use_project!r} was not found in projectList; select a project.",
+            file=out,
+        )
+    names = list(config.projects)
+    print("Select build project:", file=out)
+    for index, name in enumerate(names, start=1):
+        project = config.projects[name]
+        print(f"  {index}. {name} [{', '.join(project.module_files)}]", file=out)
+    raw = _read_input(input_fn, "Select project by number: ")
     token = _first_token(raw)
     try:
         selected = int(token)
     except ValueError:
         selected = 0
-    if not 1 <= selected <= len(files):
-        print("Invalid Python file selection.", file=out)
+    if not 1 <= selected <= len(names):
+        print("Invalid build project selection.", file=out)
         return None
-    return files[selected - 1]
+    return names[selected - 1]
 
 
 def select_build_mode(
@@ -327,53 +481,61 @@ def select_output_root(
 
 def execute_build(request: BuildRequest, logger: BuildLogger) -> None:
     project_root = request.project_root.resolve()
-    source_file = request.source_file.resolve()
     generation_dir = request.generation_dir.resolve()
-    module_root = generation_dir / request.module
-    final_generated = module_root / "generated"
+    project = request.project
+    project_root_dir = generation_dir / project
+    final_generated = project_root_dir / "generated"
     output_root = request.output_root
 
-    if not source_file.is_file():
-        raise BuildError(f"Missing business source file: {source_file}")
-    if not request.module.isidentifier() or keyword.iskeyword(request.module):
-        raise BuildError(f"Source file name is not a valid Python module name: {source_file.name}")
-
-    module_root.mkdir(parents=True, exist_ok=True)
     backup_path: Path | None = None
     if request.do_compile:
         try:
-            backup_path = create_source_backup(source_file, generation_dir / "bak", request.module)
+            discovered = discover_module_files(generation_dir, list(request.module_files))
+        except ValueError as exc:
+            raise BuildError(str(exc)) from exc
+        try:
+            backup_path = create_project_backup(
+                [module["source_file"] for module in discovered],
+                generation_dir,
+                generation_dir / "bak",
+                project,
+            )
         except OSError as exc:
-            raise BuildError(f"Failed to back up {source_file}: {exc}") from exc
-        logger.write(f"[{request.mode}] Backed up source to {backup_path}\n")
+            raise BuildError(f"Failed to back up sources for {project}: {exc}") from exc
+        logger.write(
+            f"[{request.mode}] Backed up {len(discovered)} source module(s) to {backup_path}\n"
+        )
 
-    logger.write(f"[{request.mode}] Refreshing generated sources for {request.module}...\n")
-
-    env = os.environ.copy()
-    env["SOURCE_DATE_EPOCH"] = "0"
-    if request.do_pack:
-        zig_dir = configure_zig(project_root / "toolchain", env)
-        logger.write(f"[{request.mode}] Using Zig compiler: {zig_dir / 'zig.exe'}\n")
-
-    staging_root = module_root / f".generated.staging-{uuid4().hex}"
+    staging_root = project_root_dir / f".generated.staging-{uuid4().hex}"
     staging_generated = staging_root / "generated"
     try:
+        logger.write(f"[{request.mode}] Refreshing generated sources for {project}...\n")
+        env = os.environ.copy()
+        env["SOURCE_DATE_EPOCH"] = "0"
+        if request.do_pack:
+            zig_dir = configure_zig(project_root / "toolchain", env)
+            logger.write(f"[{request.mode}] Using Zig compiler: {zig_dir / 'zig.exe'}\n")
+
         command = [
             sys.executable,
             "-m",
             "python_csharp_rpc_bridge.build.generator",
-            "--source-file",
-            str(source_file),
+            "--project",
+            project,
+            "--generation-dir",
+            str(generation_dir),
             "--output-root",
             str(staging_root),
         ]
+        for module_file in request.module_files:
+            command.extend(["--module-file", module_file])
         if request.do_pack:
             command.extend(["--nuitka", "--nuitka-zig"])
         exit_code = logger.run(command, cwd=project_root, env=env)
         if exit_code != 0:
             raise BuildError(f"Source generation failed with exit code {exit_code}.")
         if request.do_pack:
-            staged_exe = staging_generated / "python" / f"{request.module}_rpc.exe"
+            staged_exe = staging_generated / "python" / f"{project}_rpc.exe"
             if not staged_exe.is_file():
                 raise BuildError(f"Packaging did not produce {staged_exe.name}.")
         replace_generated_directory(staging_generated, final_generated)
@@ -384,14 +546,14 @@ def execute_build(request: BuildRequest, logger: BuildLogger) -> None:
     try:
         output_root.mkdir(parents=True, exist_ok=True)
         logger.write(f"[{request.mode}] Removing stale packaged executable...\n")
-        (output_root / f"{request.module}_rpc.exe").unlink(missing_ok=True)
+        (output_root / f"{project}_rpc.exe").unlink(missing_ok=True)
         logger.write(f"[{request.mode}] Updating Python source files in {output_root}...\n")
         copy_python_sources(final_generated / "python", output_root)
     except OSError as exc:
         raise BuildError(f"Failed to update output directory {output_root}: {exc}") from exc
 
     if request.do_compile:
-        logger.write(f"[{request.mode}] Building .NET Framework 4.8 DLL: {request.module}.dll\n")
+        logger.write(f"[{request.mode}] Building .NET Framework 4.8 DLL: {project}.dll\n")
         dotnet_command = [
             "dotnet",
             "build",
@@ -400,7 +562,7 @@ def execute_build(request: BuildRequest, logger: BuildLogger) -> None:
             "Release",
             "-o",
             str(output_root),
-            f"-p:PyfModuleName={request.module}",
+            f"-p:PyfModuleName={project}",
             f"-p:PyfGeneratedDir={final_generated / 'csharp'}",
             f"-p:PyfBackendDir={output_root}",
         ]
@@ -410,7 +572,7 @@ def execute_build(request: BuildRequest, logger: BuildLogger) -> None:
 
     if request.do_pack:
         logger.write(f"[{request.mode}] Copying Zig/Nuitka packaged executable to {output_root}...\n")
-        source_exe = final_generated / "python" / f"{request.module}_rpc.exe"
+        source_exe = final_generated / "python" / f"{project}_rpc.exe"
         if not source_exe.is_file():
             raise BuildError(f"Packaged executable is missing: {source_exe}")
         try:
@@ -450,27 +612,23 @@ def run_cli(
         print("[RPC-BUILD-CONFIG] build.json is required next to the build entry.", file=out)
         return 1
     try:
-        roots = read_output_roots(config_file, project_root)
+        config = load_build_config(config_file, project_root)
     except (OSError, BuildConfigError) as exc:
         print(str(exc), file=out)
         return 1
 
-    source_file = select_source_file(generation_dir, input_fn=input_fn, output=out)
-    if source_file is None:
+    project = select_build_project(config, input_fn=input_fn, output=out)
+    if project is None:
         return 1
+    project_config = config.projects[project]
     mode = select_build_mode(input_fn=input_fn, output=out)
     if mode is None:
         return 1
-    output_root = select_output_root(roots, input_fn=input_fn, output=out)
+    output_root = select_output_root(list(project_config.output_roots), input_fn=input_fn, output=out)
     if output_root is None:
         return 1
 
-    module = source_file.stem
-    if not module.isidentifier() or keyword.iskeyword(module):
-        print(f"Source file name is not a valid Python module name: {source_file.name}", file=out)
-        return 1
-
-    log_path, log_handle = create_build_log_file(project_root, module)
+    log_path, log_handle = create_build_log_file(project_root, project)
     if log_pointer is not None:
         try:
             write_log_pointer(log_pointer, log_path)
@@ -481,8 +639,8 @@ def run_cli(
         project_root=project_root,
         generation_dir=generation_dir,
         config_file=config_file,
-        source_file=source_file,
-        module=module,
+        project=project,
+        module_files=project_config.module_files,
         mode=mode,
         output_root=output_root,
     )

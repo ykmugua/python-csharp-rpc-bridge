@@ -1,3 +1,7 @@
 {
-  "python.analysis.autoImportCompletions": true
+  "python.analysis.autoImportCompletions": true,
+  "files.watcherExclude": {
+    "**/examples/generation/*/generated/**": true,
+    "**/examples/generation/*/.generated.*/**": true
+  }
 }

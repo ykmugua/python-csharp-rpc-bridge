@@ -106,3 +106,11 @@
 - `examples/csharp/Program.cs` 中的 MES 示例调用改为 `Py.Mes_api.Mes_api_Functions.*`，与当前 `build.json` 中 `useProject: demo` 和 `modules/mes_api.py` 命名一致。
 - 诊断 `The Python backend is not running`：最新 runtime 日志显示 `executable: python`，系统 Python 缺少 `python_csharp_rpc_bridge` 模块导致后端启动后立即 EOF；设置 `RPC_PROJECT_ROOT` 或 `PYF_PYTHON` 指向项目 `.venv\Scripts\python.exe` 后正常。
 - 验证：`pytest -q` 115 passed；`dotnet build examples/csharp/SampleExample.csproj -c Release` 0 warnings/errors。
+
+## 修复 Zig/Nuitka 单文件后端崩溃（2026-12-24）
+
+- 诊断 `The Python backend closed its output stream`：打包 exe 启动时 `importlib.import_module` 动态导入 `modules.mes_api`，Nuitka 无法静态发现 `requests`，导致 `ModuleNotFoundError: No module named 'requests'`。
+- 生成的 RPC 服务端改为显式静态导入 `import modules.<name> as __rpc_module_<index>` 和静态 `MODULES` 映射，让 Nuitka 静态发现第三方依赖并打包。
+- `pack` 前扫描选中模块的第三方 import，缺失时直接失败并提示 `[RPC-BUILD-PACK] Missing third-party imports required by selected modules`。
+- 新增 ADR 0008，更新 README、需求说明、项目介绍、GLOSSARY；新增静态导入与缺失依赖前置失败测试。
+- 验证：`pytest -q` 117 passed；`pack` 成功生成新的 `demo_rpc.exe`；直接 JSON 帧调用 `demo_rpc.exe` 正常；清空 `RPC_PROJECT_ROOT`/`PYF_PYTHON`/`PYF_BACKEND_DIR` 后运行 C# 示例 exit 0，runtime 日志确认启动的是 `demo_rpc.exe`。

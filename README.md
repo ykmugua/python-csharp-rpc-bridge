@@ -81,7 +81,7 @@ uv run --locked python -m pytest -q
 
 - **refresh**：刷新项目 `generated/` 内容，把生成的 Python 文件更新到输出目录，并删除旧的打包 EXE。不重新编译 DLL，也不打包。
 - **compile**：在 `refresh` 的基础上，用 .NET Framework 4.8 重新编译项目 DLL。
-- **pack**：在 `compile` 的基础上，通过 Nuitka + Zig 生成独立后端 EXE 并放入输出目录；需要在 `toolchain/zig-*` 下放置一个 Zig 发行目录。
+- **pack**：在 `compile` 的基础上，通过 Nuitka + Zig 生成自包含的单文件后端 EXE 并放入输出目录；需要在 `toolchain/zig-*` 下放置一个 Zig 发行目录。生成服务端使用显式静态导入，以便 Nuitka 发现模块内的第三方依赖；若构建环境中缺少这些依赖，`pack` 会直接失败并提示缺失项。
 
 三种模式都会刷新 `generated/`。`examples/generation/build.json` 使用 `projectList` 配置构建项目：
 
@@ -332,6 +332,7 @@ logs/                         编译/运行阶段日志（build/runtime → 日�
 - [ADR 0001：DTO 与有状态代理](./docs/adr/0001-dto-by-value-vs-stateful-proxy.md)：DTO、datetime、二维数组与移除 dict 的决策记录。
 - [ADR 0006：一维 DTO 数组](./docs/adr/0006-dto-arrays.md)：一维 `list[DTO]` 的类型映射、嵌套层数和限制。
 - [ADR 0007：多模块构建项目与命名空间](./docs/adr/0007-multi-module-projects.md)：项目配置、模块文件选择、命名空间、DTO/类导出和 `Runtime` 入口。
+- [ADR 0008：静态导入与自包含打包](./docs/adr/0008-static-imports-for-pack.md)：`pack` 单文件后端、Nuitka 静态依赖发现与缺失依赖前置失败。
 - [ADR 0004：按次日志文件](./docs/adr/0004-per-run-log-files.md)：每次构建/每次 runtime 启动独立日志文件、日期分层和业务日志 API。
 - [ADR 0003：ref/out 值语义](./docs/adr/0003-ref-out-value-semantics.md)：Ref/Out 包装、outputs 协议和原子回写规则。
 - [Zig 工具链](./toolchain/README.md)：`pack` 打包所需的 Zig 配置。

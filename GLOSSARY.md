@@ -76,6 +76,10 @@ _Avoid_: wrapper namespace, package namespace
 The generated `<FirstUpperFileName>_Functions` static class inside a **Module namespace** that exposes the **RPC module**'s Python functions as static C# methods with the same names; for example `sample.py` exposes `Sample_Functions`.
 _Avoid_: function wrapper, proxy class
 
+**Standalone backend**:
+A self-contained onefile executable produced by `pack` with Nuitka/Zig. Generated RPC servers use static module imports so transitive third-party dependencies are discoverable at build time.
+_Avoid_: dynamic import backend, Python-script backend
+
 **Runtime engine namespace**:
 The dedicated C# namespace `ModulePlatform.PyfRpc` containing the generated `Runtime` entry point and low-level RPC client, transport, protocol, and logging classes. It is separate from **Module namespace** business APIs.
 _Avoid_: business namespace, generated namespace

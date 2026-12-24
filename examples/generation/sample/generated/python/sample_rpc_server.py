@@ -1,5 +1,4 @@
 """Generated single-threaded framed-JSON RPC server; do not edit."""
-import importlib
 import json
 import struct
 import sys
@@ -7,6 +6,10 @@ import traceback
 from datetime import datetime
 
 from python_csharp_rpc_bridge.ref_out import Out, OutputNotAssigned, Ref
+
+import modules.clac as __rpc_module_0
+import modules.mes_api as __rpc_module_1
+import modules.sample as __rpc_module_2
 
 try:
     from python_csharp_rpc_bridge.runtime_log import reset_log_context, set_log_context
@@ -22,12 +25,14 @@ MAX_FRAME = 64 * 1024 * 1024
 PROJECT_NAME = "sample"
 INTERFACE = json.loads(r'''{"modules": {"modules.clac": {"functions": {"add": {"params": [{"name": "a", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "b", "annotation": "int", "direction": "in", "has_default": false, "default": null}], "return_annotation": "int"}}, "classes": {}, "dtos": {}}, "modules.mes_api": {"functions": {"send_hearbeats": {"params": [{"name": "device_id", "annotation": "str", "direction": "in", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "str", "direction": "in", "has_default": false, "default": null}], "return_annotation": "bool"}, "send_test_start": {"params": [{"name": "device_id", "annotation": "str", "direction": "in", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "fixtureunit", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "barcode", "annotation": "str", "direction": "in", "has_default": false, "default": null}], "return_annotation": "bool"}, "send_test_end": {"params": [{"name": "device_id", "annotation": "str", "direction": "in", "has_default": false, "default": null}, {"name": "stationunit", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "fixtureunit", "annotation": "int", "direction": "in", "has_default": false, "default": null}, {"name": "barcode", "annotation": "str", "direction": "in", "has_default": false, "default": null}, {"name": "result", "annotation": "int", "direction": "in", "has_default": false, "default": null}], "return_annotation": "bool"}}, "classes": {}, "dtos": {}}, "modules.sample": {"functions": {"random_num": {"params": [], "return_annotation": "float"}, "random_num_out": {"params": [{"name": "data", "annotation": "float", "direction": "ref", "has_default": false, "default": null}], "return_annotation": "bool"}}, "classes": {}, "dtos": {}}}}''')
 INSTANCES = {}
-MODULES = {}
+MODULES = {
+    "modules.clac": __rpc_module_0,
+    "modules.mes_api": __rpc_module_1,
+    "modules.sample": __rpc_module_2,
+}
 _FRAME_OUT = sys.stdout.buffer
 
 sys.stdout = sys.stderr
-for _module_name in INTERFACE["modules"]:
-    MODULES[_module_name] = importlib.import_module(_module_name)
 
 
 def _read_exact(size):

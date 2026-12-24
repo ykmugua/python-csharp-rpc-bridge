@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import ast
+import importlib.util
 import keyword
 import re
 import subprocess
@@ -16,6 +18,7 @@ from .rpc_gen import gen_rpc_server
 
 ROOT = Path(__file__).resolve().parents[3]
 PROJECT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+STDLIB_MODULE_NAMES = set(sys.stdlib_module_names)
 
 
 def build_project(
@@ -47,6 +50,30 @@ def build_project(
     )
 
     if nuitka:
+        missing = []
+        for module in scanned_modules:
+            source = module["source_file"]
+            tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+            for node in ast.walk(tree):
+                root = None
+                if isinstance(node, ast.Import):
+                    root = node.names[0].name.split(".", 1)[0]
+                elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                    root = node.module.split(".", 1)[0]
+                if root and root not in STDLIB_MODULE_NAMES:
+                    try:
+                        importlib.util.find_spec(root)
+                    except (ImportError, ValueError):
+                        missing.append((root, source.name))
+                    else:
+                        if importlib.util.find_spec(root) is None:
+                            missing.append((root, source.name))
+        if missing:
+            details = ", ".join(sorted({f"{name} (required by {module})" for name, module in missing}))
+            raise ValueError(
+                f"[RPC-BUILD-PACK] Missing third-party imports required by selected modules: {details}. "
+                "Install them in the build environment before packing."
+            )
         command = [
             sys.executable,
             "-m",

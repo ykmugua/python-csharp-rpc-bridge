@@ -1,0 +1,5 @@
+# Static RPC module imports for standalone packaging
+
+The generated RPC server originally discovered project modules with `importlib.import_module` at startup. Nuitka cannot statically follow that dynamic import, so third-party dependencies inside imported modules (for example `requests` in `modules/mes_api.py`) were omitted from the onefile executable and the backend crashed with `ModuleNotFoundError` shortly after startup.
+
+The server now emits explicit `import modules.<name> as __rpc_module_<index>` statements and a static `MODULES` mapping. Nuitka can then discover transitive imports and bundle required packages, and `pack` fails fast with a clear `[RPC-BUILD-PACK] Missing third-party imports` error when a required package is absent from the build environment. Dynamic `importlib` loading was rejected because it makes standalone packaging silently incomplete; copying site-packages into the output directory was also rejected because it does not produce a self-contained onefile backend.

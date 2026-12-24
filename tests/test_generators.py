@@ -262,3 +262,45 @@ def test_build_project_rejects_csharp_name_conflicts(tmp_path):
     )
     with pytest.raises(ValueError, match="conflicts with the generated Sample_Functions class"):
         _build(tmp_path, generation_dir)
+
+
+def test_generated_rpc_server_uses_static_module_imports(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/clac.py": "def add(a: int, b: int) -> int:\n    return a + b\n",
+            "modules/sample.py": "def value() -> int:\n    return 1\n",
+        },
+    )
+
+    python_dir, _ = _build(tmp_path, generation_dir, ["modules/*.py"])
+    server = (python_dir / "sample_rpc_server.py").read_text(encoding="utf-8")
+
+    assert "import modules.clac as __rpc_module_0" in server
+    assert "import modules.sample as __rpc_module_1" in server
+    assert '"modules.clac": __rpc_module_0,' in server
+    assert '"modules.sample": __rpc_module_1,' in server
+    assert "importlib.import_module" not in server
+
+
+def test_pack_fails_early_when_third_party_import_is_missing(tmp_path, monkeypatch):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/broken.py": (
+                "import definitely_missing_rpc_dependency_xyz\n\n"
+                "def value() -> int:\n"
+                "    return 1\n"
+            )
+        },
+    )
+    outdir = tmp_path / "out"
+    with pytest.raises(ValueError, match="Missing third-party imports"):
+        build_project(
+            "sample",
+            ["modules/*.py"],
+            outdir / "generated" / "python",
+            outdir / "generated" / "csharp",
+            generation_dir=generation_dir,
+            nuitka=True,
+        )

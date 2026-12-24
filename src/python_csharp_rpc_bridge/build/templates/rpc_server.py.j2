@@ -1,5 +1,4 @@
 """Generated single-threaded framed-JSON RPC server; do not edit."""
-import importlib
 import json
 import struct
 import sys
@@ -7,6 +6,8 @@ import traceback
 from datetime import datetime
 
 from python_csharp_rpc_bridge.ref_out import Out, OutputNotAssigned, Ref
+
+__RPC_IMPORTS__
 
 try:
     from python_csharp_rpc_bridge.runtime_log import reset_log_context, set_log_context
@@ -22,12 +23,12 @@ MAX_FRAME = 64 * 1024 * 1024
 PROJECT_NAME = "__PROJECT_NAME__"
 INTERFACE = json.loads(r'''__INTERFACE_JSON__''')
 INSTANCES = {}
-MODULES = {}
+MODULES = {
+__MODULE_MAP__
+}
 _FRAME_OUT = sys.stdout.buffer
 
 sys.stdout = sys.stderr
-for _module_name in INTERFACE["modules"]:
-    MODULES[_module_name] = importlib.import_module(_module_name)
 
 
 def _read_exact(size):

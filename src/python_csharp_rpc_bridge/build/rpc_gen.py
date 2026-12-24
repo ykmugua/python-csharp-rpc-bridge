@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import keyword
 import re
+import textwrap
 from pathlib import Path
 
 TEMPLATE = (Path(__file__).parent / "templates" / "rpc_server.py.j2").read_text(encoding="utf-8")
@@ -63,9 +64,18 @@ def gen_rpc_server(project: str, scanned_modules: list[dict], out_dir: Path) -> 
             for module in scanned_modules
         }
     }
+    import_lines = []
+    mapping_lines = []
+    for index, module in enumerate(scanned_modules):
+        module_name = module["python_module"]
+        alias = f"__rpc_module_{index}"
+        import_lines.append(f"import {module_name} as {alias}")
+        mapping_lines.append(f"    {json.dumps(module_name)}: {alias},")
     substitutions = {
         "__INTERFACE_JSON__": json.dumps(interface, ensure_ascii=False),
         "__PROJECT_NAME__": project,
+        "__RPC_IMPORTS__": "\n".join(import_lines),
+        "__MODULE_MAP__": "\n".join(mapping_lines),
     }
     generated = TEMPLATE
     for placeholder, value in substitutions.items():

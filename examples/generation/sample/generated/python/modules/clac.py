@@ -3,4 +3,4 @@ def add(a: int, b: int) -> int:
     return a + b
 
 
-__all__ = ["add"]
+__all__ = []

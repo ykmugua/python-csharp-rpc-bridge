@@ -248,6 +248,7 @@ def _write_fake_generation(command, *, module_text="NEW\n", packaged=False):
     (python_dir / "modules").mkdir(parents=True)
     (python_dir / "modules" / "sample.py").write_text(module_text, encoding="utf-8")
     (python_dir / "sample_rpc_server.py").write_text("# generated server\n", encoding="utf-8")
+    (python_dir / "meta.json").write_text("{\"modules\": []}\n", encoding="utf-8")
     (csharp_dir / "sample").mkdir(parents=True)
     (csharp_dir / "sample" / "Functions.cs").write_text("// generated\n", encoding="utf-8")
     if packaged:
@@ -489,5 +490,6 @@ def test_build_runs_generator_for_all_modes_without_wrapper_injection(tmp_path, 
 
     assert (request.output_root / "modules" / "sample.py").read_text(encoding="utf-8") == "NEW\n"
     assert (request.output_root / "sample_rpc_server.py").is_file()
+    assert (request.output_root / "meta.json").is_file()
     if mode == "pack":
         assert (request.output_root / "sample_rpc.exe").read_bytes() == b"exe"

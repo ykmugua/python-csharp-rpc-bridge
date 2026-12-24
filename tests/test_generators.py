@@ -304,3 +304,51 @@ def test_pack_fails_early_when_third_party_import_is_missing(tmp_path, monkeypat
             generation_dir=generation_dir,
             nuitka=True,
         )
+
+
+def test_all_empty_marks_helper_module_and_is_copied_without_namespace(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/mes_contstant.py": (
+                "BASE_URL = 'http://127.0.0.1:8000/'\n"
+                "REQUESTS_HEADER = {'Content-Type': 'application/json'}\n"
+                "__all__ = []\n"
+            ),
+            "modules/service.py": (
+                "from modules.mes_contstant import BASE_URL\n\n"
+                "def url() -> str:\n"
+                "    return BASE_URL\n"
+            ),
+        },
+    )
+
+    python_dir, csharp_dir = _build(tmp_path, generation_dir, ["modules/*.py"])
+    meta = json.loads((python_dir / "meta.json").read_text(encoding="utf-8"))
+    assert [module["name"] for module in meta["modules"]] == ["service"]
+    assert (python_dir / "modules" / "mes_contstant.py").is_file()
+    assert not (csharp_dir / "mes_contstant").exists()
+    server = (python_dir / "sample_rpc_server.py").read_text(encoding="utf-8")
+    assert "import modules.service as __rpc_module_0" in server
+    assert "import modules.mes_contstant" not in server
+
+
+def test_module_docstring_becomes_functions_class_summary(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/service.py": (
+                '"""MES设备api"""\n\n'
+                "def ping() -> bool:\n"
+                "    return True\n"
+            ),
+        },
+    )
+
+    python_dir, csharp_dir = _build(tmp_path, generation_dir, ["modules/*.py"])
+    meta = json.loads((python_dir / "meta.json").read_text(encoding="utf-8"))
+    assert meta["modules"][0]["doc"] == "MES设备api"
+    functions = (csharp_dir / "service" / "Functions.cs").read_text(encoding="utf-8")
+    assert "    /// <summary>MES设备api</summary>" in functions
+    assert "/// ///" not in functions
+    assert "Provides access to the Python functions in this module." not in functions

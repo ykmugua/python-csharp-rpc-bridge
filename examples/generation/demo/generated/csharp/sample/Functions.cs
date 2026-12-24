@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 
 namespace Py.Sample
 {
-    /// <summary>Provides access to the Python functions in this module.</summary>
+    /// <summary>示例函数</summary>
     public static class Sample_Functions
     {
         /// <summary>
@@ -15,6 +15,12 @@ namespace Py.Sample
         /// </summary>
         public static double random_num() =>
             ModulePlatform.PyfRpc.Runtime.Client.Invoke<double>("modules.sample.random_num", new JsonObject());
+
+        /// <summary>
+        /// 随机生成条码数组
+        /// </summary>
+        public static string[] random_number_arr(int number_num, int digit) =>
+            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string[]>("modules.sample.random_number_arr", new JsonObject { ["number_num"] = JsonValue.Create(number_num), ["digit"] = JsonValue.Create(digit) });
 
         /// <summary>
         /// Calls the corresponding Python business function.

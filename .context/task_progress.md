@@ -114,3 +114,12 @@
 - `pack` 前扫描选中模块的第三方 import，缺失时直接失败并提示 `[RPC-BUILD-PACK] Missing third-party imports required by selected modules`。
 - 新增 ADR 0008，更新 README、需求说明、项目介绍、GLOSSARY；新增静态导入与缺失依赖前置失败测试。
 - 验证：`pytest -q` 117 passed；`pack` 成功生成新的 `demo_rpc.exe`；直接 JSON 帧调用 `demo_rpc.exe` 正常；清空 `RPC_PROJECT_ROOT`/`PYF_PYTHON`/`PYF_BACKEND_DIR` 后运行 C# 示例 exit 0，runtime 日志确认启动的是 `demo_rpc.exe`。
+
+## 辅助模块、MES 变量封装与元数据热重载（2026-12-24）
+
+- `__all__ = []` 表示辅助模块：复制到后端供导入，不生成 RPC 命名空间、不做 RPC 顶层规则检查；包内导入统一使用 `from modules.mes_contstant import ...`。
+- `mes_variables.py`：保留 `update_variables(payload_json: str) -> str` 原始 JSON PATCH 逃生口；新增 `set_*_value`、`set_*_arr`、`delete_variable` 单变量强类型封装，成功返回 `bool`，HTTP/业务错误抛异常。
+- 为 `mes_variables.py` 所有公开函数补齐 Python docstring，并同步生成到 C# XML `<summary>`；模块顶部 docstring 作为 `Functions` 类 XML `<summary>`，namespace 不直接附加 XML 注释。
+- `refresh`/`compile` 将 `meta.json` 复制到输出目录；脚本后端 `Runtime` 在下一次 RPC 调用前只比较输出目录 `meta.json` 的 SHA-256，变化时自动 `Runtime.Restart()`；打包后端不启用热重载。
+- 新增 ADR 0009、0010；更新 README、需求说明、项目介绍、AI 规范、GLOSSARY、生成产物与测试。
+- 验证：`pytest -q` 119 passed；`dotnet build examples/csharp/SampleExample.csproj -c Release` 0 warnings/errors；实际 `refresh` 后 `examples/out/meta.json` 存在且 `SampleExample.exe` 运行成功。

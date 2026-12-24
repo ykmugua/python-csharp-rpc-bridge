@@ -40,6 +40,7 @@ def write_meta(project: str, exe_name: str, scanned_modules: list[dict], out_dir
                 "python_module": module["python_module"],
                 "namespace": module["namespace"],
                 "source_hash": module["source_hash"],
+                "doc": module.get("doc", ""),
                 "functions": [
                     {
                         "name": f["name"],

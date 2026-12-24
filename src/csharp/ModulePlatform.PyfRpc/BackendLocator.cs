@@ -8,6 +8,11 @@ namespace ModulePlatform.PyfRpc;
 /// <summary>Resolves the configured location of a Python RPC backend executable.</summary>
 public static class BackendLocator
 {
+    /// <summary>Resolves the backend directory using the environment, assembly metadata, or DLL directory.</summary>
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public static string ResolveDirectory() =>
+        ResolveDirectory(Assembly.GetCallingAssembly(), Assembly.GetEntryAssembly());
+
     /// <summary>Finds a backend file using the environment, assembly metadata, or DLL directory.</summary>
     /// <param name="exeName">The backend executable file name.</param>
     /// <returns>The absolute path to the backend executable.</returns>

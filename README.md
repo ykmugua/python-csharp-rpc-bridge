@@ -83,7 +83,7 @@ uv run --locked python -m pytest -q
 - **compile**：在 `refresh` 的基础上，用 .NET Framework 4.8 重新编译项目 DLL。
 - **pack**：在 `compile` 的基础上，通过 Nuitka + Zig 生成自包含的单文件后端 EXE 并放入输出目录；需要在 `toolchain/zig-*` 下放置一个 Zig 发行目录。生成服务端使用显式静态导入，以便 Nuitka 发现模块内的第三方依赖；若构建环境中缺少这些依赖，`pack` 会直接失败并提示缺失项。
 
-三种模式都会刷新 `generated/`。`examples/generation/build.json` 使用 `projectList` 配置构建项目：
+三种模式都会刷新 `generated/`，并把 `meta.json` 复制到输出目录作为脚本后端热重载信号。`examples/generation/build.json` 使用 `projectList` 配置构建项目：
 
 ```json
 {
@@ -133,14 +133,14 @@ examples/generation/modules/
 命名规则：
 
 - 每个模块的 C# 命名空间为 `Py.<首字符大写的文件名>`。例如 `device_api.py` → `Py.Device_api`，只转换第一个字符，其余字符和下划线保持原样。
-- 每个模块内的函数统一生成到 `<首字符大写文件名>_Functions` 静态类中，例如 `sample.py` 生成 `Sample_Functions`；方法名保持 Python 原名，不追加 `_pyf` 后缀。
+- 每个模块内的函数统一生成到 `<首字符大写文件名>_Functions` 静态类中，例如 `sample.py` 生成 `Sample_Functions`；方法名保持 Python 原名，不追加 `_pyf` 后缀。模块顶部 docstring 会作为该 `Functions` 类的 XML `<summary>`；没有模块 docstring 时使用默认说明。C# namespace 本身不附加 XML 注释。
 - DTO 和有状态类直接放在对应模块命名空间下，类名首字符自动大写。
 - 有状态类的实例方法也保持 Python 原名，例如 `Device.update` 生成 C# `update`。
-- 运行引擎类统一放在 `ModulePlatform.PyfRpc`，生成的项目运行入口固定为 `Runtime`。
+- 运行引擎类统一放在 `ModulePlatform.PyfRpc`，生成的项目运行入口固定为 `Runtime`。脚本后端检测到输出目录 `meta.json` 内容变化后，会在下一次 RPC 调用前自动 `Runtime.Restart()`；已有有状态类实例会失效。打包后端（`demo_rpc.exe`）不启用热重载，仍需重启宿主程序。
 
 模块公开规则：
 
-- 模块有 `__all__` 时，只扫描其中的顶层函数和类；`__all__` 中的名称必须是当前模块的顶层函数或类；导出函数若使用模块内 DTO，该 DTO 也必须出现在 `__all__` 中。
+- 模块有 `__all__` 时，只扫描其中的顶层函数和类；`__all__` 中的名称必须是当前模块的顶层函数或类；导出函数若使用模块内 DTO，该 DTO 也必须出现在 `__all__` 中。显式 `__all__ = []` 表示辅助模块：不生成 RPC 命名空间，也不执行 RPC 模块顶层规则检查，但会复制到后端供其他模块导入。
 - 没有 `__all__` 时，导出所有公开的顶层函数和类，跳过 `_` 开头的名称。
 - `__init__.py` 是包标记，不作为 RPC 模块；`_` 开头的目录和文件不作为 RPC 模块，但仍会作为依赖复制到生成后端供 Python 导入。
 - 同一个项目内不同目录的模块文件名必须唯一，否则命名空间会冲突。
@@ -181,7 +181,7 @@ examples/generation/
 
 ## C# 调用
 
-示例项目 `sample` 包含 `Py.Sample` 和 `Py.Clac` 两个命名空间：
+当前 `demo` 项目包含 `Py.Mes_api`、`Py.Mes_variables` 和 `Py.Sample`：
 
 ```csharp
 using System;
@@ -194,7 +194,7 @@ try
     Py.Sample.Sample_Functions.random_num_out(ref a);
     Console.WriteLine(a);
     Console.WriteLine(Py.Sample.Sample_Functions.random_num());
-    Console.WriteLine(Py.Clac.Clac_Functions.add(20, 22));
+    Console.WriteLine(Py.Mes_variables.Mes_variables_Functions.get_variables("c.a"));
 }
 finally
 {
@@ -335,4 +335,6 @@ logs/                         编译/运行阶段日志（build/runtime → 日�
 - [ADR 0008：静态导入与自包含打包](./docs/adr/0008-static-imports-for-pack.md)：`pack` 单文件后端、Nuitka 静态依赖发现与缺失依赖前置失败。
 - [ADR 0004：按次日志文件](./docs/adr/0004-per-run-log-files.md)：每次构建/每次 runtime 启动独立日志文件、日期分层和业务日志 API。
 - [ADR 0003：ref/out 值语义](./docs/adr/0003-ref-out-value-semantics.md)：Ref/Out 包装、outputs 协议和原子回写规则。
+- [ADR 0009：辅助模块与单变量类型化封装](./docs/adr/0009-helper-modules-and-typed-variable-wrappers.md)：`__all__ = []` 辅助模块、原始 JSON 更新和单变量强类型封装。
+- [ADR 0010：元数据驱动的脚本后端热重载](./docs/adr/0010-metadata-driven-script-reload.md)：输出目录 `meta.json` 指纹与 `Runtime.Restart()`。
 - [Zig 工具链](./toolchain/README.md)：`pack` 打包所需的 Zig 配置。

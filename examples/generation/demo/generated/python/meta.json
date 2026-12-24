@@ -4,41 +4,11 @@
   "built_at": "1970-01-01T00:00:00+00:00",
   "modules": [
     {
-      "name": "clac",
-      "python_module": "modules.clac",
-      "namespace": "Py.Clac",
-      "source_hash": "574447563d38fc4e55160a4682484ec667d099449a544ce8ab6f4ab5d9a0d386",
-      "functions": [
-        {
-          "name": "add",
-          "params": [
-            {
-              "name": "a",
-              "annotation": "int",
-              "direction": "in",
-              "has_default": false,
-              "default": null
-            },
-            {
-              "name": "b",
-              "annotation": "int",
-              "direction": "in",
-              "has_default": false,
-              "default": null
-            }
-          ],
-          "return_annotation": "int",
-          "doc": "Return the sum of two integers."
-        }
-      ],
-      "classes": [],
-      "dtos": []
-    },
-    {
-      "name": "mes_api",
-      "python_module": "modules.mes_api",
-      "namespace": "Py.Mes_api",
-      "source_hash": "880996e54d2a1a052be0829073056930b73f03b40b5f08f59da44bf3ab128260",
+      "name": "mes_dashboard",
+      "python_module": "modules.mes_dashboard",
+      "namespace": "Py.Mes_dashboard",
+      "source_hash": "3bd1982293640fa04669f464ccc4e48c5435db3c2c31721a2669c34776dff322",
+      "doc": "MES设备面板相关函数",
       "functions": [
         {
           "name": "send_hearbeats",
@@ -56,10 +26,17 @@
               "direction": "in",
               "has_default": false,
               "default": null
+            },
+            {
+              "name": "is_enable",
+              "annotation": "bool",
+              "direction": "ref",
+              "has_default": false,
+              "default": null
             }
           ],
           "return_annotation": "bool",
-          "doc": ""
+          "doc": "发送心跳"
         },
         {
           "name": "send_test_start",
@@ -94,7 +71,35 @@
             }
           ],
           "return_annotation": "bool",
-          "doc": ""
+          "doc": "发送测试开始"
+        },
+        {
+          "name": "send_test_group_start",
+          "params": [
+            {
+              "name": "device_id",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stationunit",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "barcodes",
+              "annotation": "list[str]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按组发送测试开始"
         },
         {
           "name": "send_test_end",
@@ -136,7 +141,375 @@
             }
           ],
           "return_annotation": "bool",
-          "doc": ""
+          "doc": "\"发送测试结束"
+        },
+        {
+          "name": "send_test_group_end",
+          "params": [
+            {
+              "name": "device_id",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stationunit",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "barcodes",
+              "annotation": "list[str]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "results",
+              "annotation": "list[int]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按组发送测试结束"
+        }
+      ],
+      "classes": [],
+      "dtos": []
+    },
+    {
+      "name": "mes_variables",
+      "python_module": "modules.mes_variables",
+      "namespace": "Py.Mes_variables",
+      "source_hash": "3f89a08440ed88d11bf29247272da3abb7c961758d6503aedb38042a585d6fca",
+      "doc": "MES开放性变量相关函数",
+      "functions": [
+        {
+          "name": "get_variables",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "str",
+          "doc": "按路径查询变量的完整 JSON 响应。"
+        },
+        {
+          "name": "update_variables",
+          "params": [
+            {
+              "name": "payload_json",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "str",
+          "doc": "按原始 JSON 请求体批量设置或删除变量。"
+        },
+        {
+          "name": "set_int_value",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "value",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径设置单个整数变量。"
+        },
+        {
+          "name": "set_float_value",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "value",
+              "annotation": "float",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径设置单个浮点变量。"
+        },
+        {
+          "name": "set_str_value",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "value",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径设置单个字符串变量。"
+        },
+        {
+          "name": "set_bool_value",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "value",
+              "annotation": "bool",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径设置单个布尔变量。"
+        },
+        {
+          "name": "set_int_arr",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "values",
+              "annotation": "list[int]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径设置单个整数数组变量。"
+        },
+        {
+          "name": "set_float_arr",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "values",
+              "annotation": "list[float]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径设置单个浮点数组变量。"
+        },
+        {
+          "name": "set_str_arr",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "values",
+              "annotation": "list[str]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径设置单个字符串数组变量。"
+        },
+        {
+          "name": "set_bool_arr",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "values",
+              "annotation": "list[bool]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径设置单个布尔数组变量。"
+        },
+        {
+          "name": "delete_variable",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径删除单个变量。"
+        },
+        {
+          "name": "get_int_value",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "int",
+          "doc": "按路径读取单个整数变量。"
+        },
+        {
+          "name": "get_float_value",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "float",
+          "doc": "按路径读取单个浮点变量。"
+        },
+        {
+          "name": "get_str_value",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "str",
+          "doc": "按路径读取单个字符串变量。"
+        },
+        {
+          "name": "get_bool_value",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "按路径读取单个布尔变量。"
+        },
+        {
+          "name": "get_int_arr",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "list[int]",
+          "doc": "按路径读取单个整数数组变量。"
+        },
+        {
+          "name": "get_float_arr",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "list[float]",
+          "doc": "按路径读取单个浮点数组变量。"
+        },
+        {
+          "name": "get_str_arr",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "list[str]",
+          "doc": "按路径读取单个字符串数组变量。"
+        },
+        {
+          "name": "get_bool_arr",
+          "params": [
+            {
+              "name": "variable_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "list[bool]",
+          "doc": "按路径读取单个布尔数组变量。"
         }
       ],
       "classes": [],
@@ -146,13 +519,35 @@
       "name": "sample",
       "python_module": "modules.sample",
       "namespace": "Py.Sample",
-      "source_hash": "846c14c8867b94c8730068eb2101a72114fe3a42bfc585e5da326782bf59b8b5",
+      "source_hash": "66f726f8af800f366f52b6fa85ea1a34dbe7dbbe545342e1996dad09bb32d484",
+      "doc": "示例函数",
       "functions": [
         {
           "name": "random_num",
           "params": [],
           "return_annotation": "float",
           "doc": ""
+        },
+        {
+          "name": "random_number_arr",
+          "params": [
+            {
+              "name": "number_num",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "digit",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "list[str]",
+          "doc": "随机生成条码数组"
         },
         {
           "name": "random_num_out",

@@ -1,0 +1,5 @@
+# Helper modules and typed variable wrappers
+
+A wildcard `useModuleFilesList` can match non-RPC support files such as constants. An explicit `__all__ = []` marks a matched Python file as a **helper module**: it is copied beside the generated backend for imports, but it produces no C# namespace and does not undergo RPC module-level validation. Modules that import helper modules must use package-qualified imports (`from modules.mes_contstant import ...`).
+
+The MES variable example separates raw JSON payload updates from single-variable typed wrappers. `update_variables(payload_json: str) -> str` remains the raw PATCH escape hatch for full JSON request bodies, while `set_*_value`, `set_*_arr`, and `delete_variable` accept one path plus one strongly typed value (or one path only for deletion), build a single `set`/`delete` entry, return `bool` on success, and raise on HTTP or non-zero response failures. This keeps the dynamic JSON API accessible without forcing `dict` into the RPC type system.

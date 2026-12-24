@@ -27,9 +27,9 @@ def _prepare_backend(tmp_path, module_name, source):
     (package / "__init__.py").write_text("", encoding="utf-8")
     (package / f"{module_name}.py").write_text(source, encoding="utf-8")
     backend_dir = tmp_path / "backend"
-    scanned = scan_project(generation_dir, ["modules/*.py"])
+    scanned, matched = scan_project(generation_dir, ["modules/*.py"])
     server = gen_rpc_server("sample", scanned, backend_dir)
-    copy_project_modules(generation_dir, scanned, backend_dir)
+    copy_project_modules(generation_dir, matched, backend_dir)
     return backend_dir, server
 
 

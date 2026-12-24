@@ -7,23 +7,23 @@ using System.Text.Json.Nodes;
 
 namespace Py.Mes_api
 {
-    /// <summary>Provides access to the Python functions in this module.</summary>
+    /// <summary>MES设备api</summary>
     public static class Mes_api_Functions
     {
         /// <summary>
-        /// Calls the corresponding Python business function.
+        /// 发送心跳
         /// </summary>
         public static bool send_hearbeats(string device_id, string stationunit) =>
             ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_api.send_hearbeats", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit) });
 
         /// <summary>
-        /// Calls the corresponding Python business function.
+        /// 发送测试开始
         /// </summary>
         public static bool send_test_start(string device_id, int stationunit, int fixtureunit, string barcode) =>
             ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_api.send_test_start", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode) });
 
         /// <summary>
-        /// Calls the corresponding Python business function.
+        /// "发送测试结束
         /// </summary>
         public static bool send_test_end(string device_id, int stationunit, int fixtureunit, string barcode, int result) =>
             ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_api.send_test_end", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode), ["result"] = JsonValue.Create(result) });

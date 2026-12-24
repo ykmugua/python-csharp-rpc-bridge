@@ -37,11 +37,11 @@ def build_project(
     if not module_files:
         raise ValueError("[RPC-SCAN-PROJECT] At least one module file pattern is required.")
 
-    scanned_modules = scan_project(generation_dir, module_files)
+    scanned_modules, matched_modules = scan_project(generation_dir, module_files)
     exe_name = f"{project}_rpc.exe"
     meta = write_meta(project, exe_name, scanned_modules, out_dir)
     rpc_server = gen_rpc_server(project, scanned_modules, out_dir)
-    copy_project_modules(generation_dir, scanned_modules, out_dir)
+    copy_project_modules(generation_dir, matched_modules, out_dir)
     for module in scanned_modules:
         copy_local_dependencies(module["source_file"], out_dir, dependency_root=generation_dir)
     gen_csharp(meta, csharp_generated_dir)
@@ -50,24 +50,34 @@ def build_project(
     )
 
     if nuitka:
+        local_roots = set()
+        for module in matched_modules:
+            relative = module["relative_path"]
+            local_roots.add(relative.parts[0] if len(relative.parts) > 1 else relative.stem)
+            for index in range(1, len(relative.parts)):
+                package_dir = generation_dir.joinpath(*relative.parts[:index])
+                if (package_dir / "__init__.py").is_file():
+                    local_roots.add(relative.parts[0])
+
         missing = []
-        for module in scanned_modules:
+        for module in matched_modules:
             source = module["source_file"]
             tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
             for node in ast.walk(tree):
-                root = None
+                roots = []
                 if isinstance(node, ast.Import):
-                    root = node.names[0].name.split(".", 1)[0]
+                    roots = [alias.name.split(".", 1)[0] for alias in node.names]
                 elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                    root = node.module.split(".", 1)[0]
-                if root and root not in STDLIB_MODULE_NAMES:
+                    roots = [node.module.split(".", 1)[0]]
+                for root in roots:
+                    if root in STDLIB_MODULE_NAMES or root in local_roots:
+                        continue
                     try:
-                        importlib.util.find_spec(root)
+                        spec = importlib.util.find_spec(root)
                     except (ImportError, ValueError):
+                        spec = None
+                    if spec is None:
                         missing.append((root, source.name))
-                    else:
-                        if importlib.util.find_spec(root) is None:
-                            missing.append((root, source.name))
         if missing:
             details = ", ".join(sorted({f"{name} (required by {module})" for name, module in missing}))
             raise ValueError(

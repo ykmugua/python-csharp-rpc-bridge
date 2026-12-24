@@ -6,7 +6,7 @@
       "useModuleFilesList": ["modules/*.py"],
       "outputPathList": [
         "%RPC_PROJECT_ROOT%\\examples\\out",
-        "D:\\WoLei\\vetp\\workspace\\personal"
+        "D:\\WoLei\\TestSys\\workspace\\personal"
       ]
     }
   ]

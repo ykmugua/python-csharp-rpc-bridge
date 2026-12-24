@@ -425,6 +425,13 @@ def _extract_all(tree: ast.Module) -> set[str] | None:
 
 def _scan_tree(src: str, tree: ast.Module) -> dict[str, Any]:
     exported_names = _extract_all(tree)
+    if exported_names == set():
+        return {
+            "functions": [],
+            "classes": [],
+            "dtos": [],
+            "source_hash": hashlib.sha256(src.encode("utf-8")).hexdigest(),
+        }
     top_level_functions = {
         node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
@@ -638,6 +645,7 @@ def _scan_tree(src: str, tree: ast.Module) -> dict[str, Any]:
             field.pop("_node", None)
 
     return {
+        "doc": ast.get_docstring(tree) or "",
         "functions": functions,
         "classes": classes,
         "dtos": [cls for cls in classes if cls["name"] in dto_names],

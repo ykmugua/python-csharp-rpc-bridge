@@ -109,14 +109,15 @@ def discover_module_files(generation_dir: Path, module_files: list[str]) -> list
 def scan_project(generation_dir: Path, module_files: list[str]) -> list[dict]:
     """Discover and scan all RPC modules belonging to one project."""
     modules = []
-    for discovered in discover_module_files(generation_dir, module_files):
+    matched = discover_module_files(generation_dir, module_files)
+    for discovered in matched:
         scanned = scan_module(discovered["source_file"])
         if not scanned["functions"] and not scanned["classes"]:
             continue
         modules.append({**discovered, **scanned})
     if not modules:
         raise ValueError("[RPC-SCAN-PROJECT] No public functions or classes were found in the matched modules.")
-    return modules
+    return modules, matched
 
 
 def copy_project_modules(

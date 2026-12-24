@@ -549,6 +549,9 @@ def execute_build(request: BuildRequest, logger: BuildLogger) -> None:
         (output_root / f"{project}_rpc.exe").unlink(missing_ok=True)
         logger.write(f"[{request.mode}] Updating Python source files in {output_root}...\n")
         copy_python_sources(final_generated / "python", output_root)
+        meta_source = final_generated / "python" / "meta.json"
+        if meta_source.is_file():
+            _copy_file_with_retry(meta_source, output_root / "meta.json")
     except OSError as exc:
         raise BuildError(f"Failed to update output directory {output_root}: {exc}") from exc
 

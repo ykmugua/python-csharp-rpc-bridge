@@ -16,6 +16,10 @@ _Avoid_: DTO, value object, wrapper
 A JSON document passed across the RPC boundary as the contents of a Python `str` parameter and parsed explicitly by the business function.
 _Avoid_: DTO, JSON object payload, JsonObject
 
+**Single-variable typed write/delete wrapper**:
+A generated business helper that accepts one variable path and one strongly typed value (or only one path for deletion), converts it into a single `set` or `delete` entry, and delegates to the underlying raw JSON update payload. It returns `bool` on success and raises on failed HTTP or non-zero response codes.
+_Avoid_: batch update, raw PATCH payload
+
 **Nested DTO**:
 A **DTO** whose field is another **DTO**, directly or through a **DTO array**.
 _Avoid_: recursive DTO, deep object
@@ -72,9 +76,25 @@ _Avoid_: sample module, demo project
 The C# namespace generated for one **RPC module**, formed as `Py.<FirstUpperFileName>`; for example, `device_api.py` maps to `Py.Device_api`. Only the first character is uppercased.
 _Avoid_: wrapper namespace, package namespace
 
+**Module docstring**:
+The string literal at the top of a Python module that documents the module's purpose; it becomes the XML `<summary>` of the generated **Functions facade**.
+_Avoid_: namespace comment
+
+**Function docstring**:
+The string literal immediately below a Python function definition that documents the function's purpose.
+_Avoid_: signature
+
 **Functions facade**:
-The generated `<FirstUpperFileName>_Functions` static class inside a **Module namespace** that exposes the **RPC module**'s Python functions as static C# methods with the same names; for example `sample.py` exposes `Sample_Functions`.
+The generated `<FirstUpperFileName>_Functions` static class inside a **Module namespace** that exposes the **RPC module**'s Python functions as static C# methods with the same names; for example `sample.py` exposes `Sample_Functions`. Its XML `<summary>` comes from the Python **Module docstring** when present, otherwise a default description; namespace declarations do not carry XML comments.
 _Avoid_: function wrapper, proxy class
+
+**Helper module**:
+A Python file matched by `useModuleFilesList` that declares `__all__ = []`. It is copied beside the generated backend for imports but does not produce an RPC namespace or trigger RPC module-level validation.
+_Avoid_: RPC module, constant namespace
+
+**Metadata reload signal**:
+The `meta.json` file copied into a **Build output root** by `refresh`/`compile`. A running script backend watches its SHA-256 hash and restarts before the next RPC call when the hash changes, so Python source updates take effect without restarting the host process. Packaged onefile backends do not use this signal.
+_Avoid_: file timestamp polling, DLL reload
 
 **Standalone backend**:
 A self-contained onefile executable produced by `pack` with Nuitka/Zig. Generated RPC servers use static module imports so transitive third-party dependencies are discoverable at build time.

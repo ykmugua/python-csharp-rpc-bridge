@@ -11,7 +11,7 @@ namespace Py.Mes_variables
     public static class Mes_variables_Functions
     {
         /// <summary>
-        /// 按路径查询变量的完整 JSON 响应。
+        /// 按路径查询变量；路径为空时查询完整开放变量。返回完整响应信封 JSON。
         /// </summary>
         public static string get_variables(string variable_path) =>
             ModulePlatform.PyfRpc.Runtime.Client.Invoke<string>("modules.mes_variables.get_variables", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });

@@ -129,3 +129,11 @@
 - 新增项目级 `AGENTS.md` 长期约定：`examples/` 是使用端内容，不属于核心项目文档。
 - 修改 `examples/` 内的示例、业务模块、构建配置或生成物时，默认不更新 README、`docs/`、GLOSSARY、ADR、任务进度和 `.context/`；只有用户明确要求时才更新文档。
 - 仅涉及 `examples/` 的修改，`sync-save` 也不记录到 `.context/` 摘要、进度或同步记录，除非用户明确要求记录。
+
+## MES 示例扩展、测试报告解析上传与测试边界（2026-12-25）
+
+- 测试边界：`pyproject.toml` 增加 `[tool.pytest.ini_options] testpaths = ["tests"]`；`examples/` 测试统一放到 `examples/tests/`；`examples/generation/test_api_demo.py` 重命名为手工脚本 `api_demo.py`；`AGENTS.md` 记录核心测试与示例测试分离、CI 默认只运行核心测试。
+- MES 设备 API 示例：`mes_contstant.py` 增加统一响应信封校验、`application/json; charset=UTF-8`、30 秒超时、`%RPC_PROJECT_ROOT%` 路径解析及无环境变量时自动推断项目根；`mes_dashboard.py` / `mes_variables.py` 适配新信封与 0 基工位；心跳读取 `data.enabled`，变量查询支持空路径，测试开始/结束空条码归一化为 `/`；`examples/csharp/Program.cs` 更新为 0 基整数参数。
+- 测试报告解析与上传：新增 `examples/doc/read-report` 原始数据与模板、`examples/doc/MES上传接口文档.md`、`examples/doc/report-csv` 参考文档；`mes_test_report.py` 实现模板驱动的 `parse_test_report_details`（默认值、读取方向 `bool:`、`date:` 毫秒、MES 3.3 字段顺序），`TestReportUploadRequest` DTO（`details` 为 JSON 字符串，`result` / `isfinalreport` / `TestResult` 为整数 1/0），`upload_test_report` 校验并上传 `/api/v1/test-results`、记录请求与结果日志，`set_test_report_info` / `set_test_report_result_info` 分批设置并返回新 DTO，支持 `None` 起始请求。
+- 生成器与产物：`cs_gen.py` 为 C# DTO 引用类型属性生成 `= null!;`，消除 `CS8618`；补充生成器测试；重新生成 `examples/generation/demo/generated`；删除过期 `examples/generation/sample/generated`，CI 只生成并校验 demo 产物。
+- 验证：`uv run python -m pytest -q` -> 120 passed；`uv run python -m pytest examples/tests -q` -> 46 passed；`dotnet build examples/csharp/SampleExample.csproj -c Release` 0 warnings/errors；`build.bat` compile 到 `examples/out` 0 warnings/errors。

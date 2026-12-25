@@ -7,7 +7,7 @@
       "name": "mes_dashboard",
       "python_module": "modules.mes_dashboard",
       "namespace": "Py.Mes_dashboard",
-      "source_hash": "3bd1982293640fa04669f464ccc4e48c5435db3c2c31721a2669c34776dff322",
+      "source_hash": "ffa171b7dc8dd977c2fd7dd0fddfec0a820ba73c67578518de550bc702ac577d",
       "doc": "MES设备面板相关函数",
       "functions": [
         {
@@ -22,7 +22,7 @@
             },
             {
               "name": "stationunit",
-              "annotation": "str",
+              "annotation": "int",
               "direction": "in",
               "has_default": false,
               "default": null
@@ -141,7 +141,7 @@
             }
           ],
           "return_annotation": "bool",
-          "doc": "\"发送测试结束"
+          "doc": "发送测试结束"
         },
         {
           "name": "send_test_group_end",
@@ -183,10 +183,497 @@
       "dtos": []
     },
     {
+      "name": "mes_test_report",
+      "python_module": "modules.mes_test_report",
+      "namespace": "Py.Mes_test_report",
+      "source_hash": "afaeff9d110ab7789255e0903221d98c364cda2ef9aadc4c37727c9b305b7d63",
+      "doc": "MES 测试报告解析函数",
+      "functions": [
+        {
+          "name": "set_test_report_info",
+          "params": [
+            {
+              "name": "request",
+              "annotation": "TestReportUploadRequest",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "barcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "devicecode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stationunit",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixturecode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixtureunit",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programname",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programversion",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "TestReportUploadRequest",
+          "doc": "设置测试报告的产品、设备、治具和程序信息。"
+        },
+        {
+          "name": "set_test_report_result_info",
+          "params": [
+            {
+              "name": "request",
+              "annotation": "TestReportUploadRequest",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "testexecutetime",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "testlongtime",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "result",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "details",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "isfinalreport",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "TestReportUploadRequest",
+          "doc": "设置测试报告的执行时间、结果和明细。"
+        },
+        {
+          "name": "parse_test_report_details",
+          "params": [
+            {
+              "name": "csv_path",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "str",
+          "doc": "按 read-report 模板解析原始 CSV，返回 MES details JSON 数组字符串。"
+        },
+        {
+          "name": "upload_test_report",
+          "params": [
+            {
+              "name": "request",
+              "annotation": "TestReportUploadRequest",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "bool",
+          "doc": "上传 MES 测试报告；业务失败返回 False，协议异常抛出异常。"
+        }
+      ],
+      "classes": [
+        {
+          "name": "TestReportUploadRequest",
+          "init_params": [
+            {
+              "name": "barcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "devicecode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stationunit",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixturecode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixtureunit",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programname",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programversion",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "testexecutetime",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "testlongtime",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "result",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "details",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "isfinalreport",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "fields": [
+            {
+              "name": "barcode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "devicecode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "stationunit",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixturecode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixtureunit",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "programname",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "programversion",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "testexecutetime",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "testlongtime",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "result",
+              "annotation": "int",
+              "writable": true
+            },
+            {
+              "name": "details",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "isfinalreport",
+              "annotation": "int",
+              "writable": true
+            }
+          ],
+          "methods": []
+        }
+      ],
+      "dtos": [
+        {
+          "name": "TestReportUploadRequest",
+          "init_params": [
+            {
+              "name": "barcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "devicecode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stationunit",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixturecode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixtureunit",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programname",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programversion",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "testexecutetime",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "testlongtime",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "result",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "details",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "isfinalreport",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "fields": [
+            {
+              "name": "barcode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "devicecode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "stationunit",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixturecode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixtureunit",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "programname",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "programversion",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "testexecutetime",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "testlongtime",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "result",
+              "annotation": "int",
+              "writable": true
+            },
+            {
+              "name": "details",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "isfinalreport",
+              "annotation": "int",
+              "writable": true
+            }
+          ]
+        }
+      ]
+    },
+    {
       "name": "mes_variables",
       "python_module": "modules.mes_variables",
       "namespace": "Py.Mes_variables",
-      "source_hash": "3f89a08440ed88d11bf29247272da3abb7c961758d6503aedb38042a585d6fca",
+      "source_hash": "d1b0839e0c0f9a66462ec082d30e8db7207beecd15ac570c575e8e79ea266ca1",
       "doc": "MES开放性变量相关函数",
       "functions": [
         {
@@ -196,12 +683,12 @@
               "name": "variable_path",
               "annotation": "str",
               "direction": "in",
-              "has_default": false,
-              "default": null
+              "has_default": true,
+              "default": ""
             }
           ],
           "return_annotation": "str",
-          "doc": "按路径查询变量的完整 JSON 响应。"
+          "doc": "按路径查询变量；路径为空时查询完整开放变量。返回完整响应信封 JSON。"
         },
         {
           "name": "update_variables",

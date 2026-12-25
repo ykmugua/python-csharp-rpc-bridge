@@ -1,22 +1,22 @@
 """MES开放性变量相关函数"""
 
 import json
-from modules.mes_contstant import BASE_URL, REQUESTS_HEADER, REQUESTS_TIMEROUT
-import requests
+from modules.mes_contstant import request_envelope, require_envelope_success
 
 
-def get_variables(variable_path: str) -> str:
-    """按路径查询变量的完整 JSON 响应。"""
-    url = BASE_URL + "api/open-variables/query"
-    params = {"path": variable_path}
-    response = requests.get(url, params=params, timeout=REQUESTS_TIMEROUT)
-    response.raise_for_status()
-    return json.dumps(response.json(), ensure_ascii=False)
+def get_variables(variable_path: str = "") -> str:
+    """按路径查询变量；路径为空时查询完整开放变量。返回完整响应信封 JSON。"""
+    params = {"path": variable_path} if variable_path else None
+    payload = request_envelope(
+        "GET",
+        "/api/open-variables/query",
+        params=params,
+    )
+    return json.dumps(payload, ensure_ascii=False)
 
 
 def update_variables(payload_json: str) -> str:
     """按原始 JSON 请求体批量设置或删除变量。"""
-    url = BASE_URL + "api/open-variables/update"
     try:
         payload = json.loads(payload_json)
     except json.JSONDecodeError as exc:
@@ -24,22 +24,13 @@ def update_variables(payload_json: str) -> str:
     if not isinstance(payload, dict):
         raise ValueError("payload_json must be a JSON object")
 
-    response = requests.patch(
-        url,
-        json=payload,
-        headers=REQUESTS_HEADER,
-        timeout=REQUESTS_TIMEROUT,
+    response_payload = request_envelope(
+        "PATCH",
+        "/api/open-variables/update",
+        body=payload,
     )
-    if not 200 <= response.status_code < 300:
-        raise RuntimeError(
-            f"update variables failed: HTTP {response.status_code}, {response.text}"
-        )
-    data = response.json()
-    if data.get("code") != 0:
-        raise RuntimeError(
-            f"update variables failed: HTTP {response.status_code}, {response.text}"
-        )
-    return json.dumps(data, ensure_ascii=False)
+    require_envelope_success(response_payload, "update variables")
+    return json.dumps(response_payload, ensure_ascii=False)
 
 
 def _call_update(payload_json: str) -> bool:
@@ -127,12 +118,12 @@ def delete_variable(variable_path: str) -> bool:
 
 
 def _query_data(variable_path: str):
-    url = BASE_URL + "api/open-variables/query"
-    params = {"path": variable_path}
-    response = requests.get(url, params=params, timeout=REQUESTS_TIMEROUT)
-    response.raise_for_status()
-    payload = response.json()
-    return payload["data"]
+    payload = request_envelope(
+        "GET",
+        "/api/open-variables/query",
+        params={"path": variable_path},
+    )
+    return require_envelope_success(payload, f"query variables {variable_path!r}")
 
 
 def get_int_value(variable_path: str) -> int:

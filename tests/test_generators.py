@@ -352,3 +352,26 @@ def test_module_docstring_becomes_functions_class_summary(tmp_path):
     assert "    /// <summary>MES设备api</summary>" in functions
     assert "/// ///" not in functions
     assert "Provides access to the Python functions in this module." not in functions
+
+def test_build_project_initializes_reference_dto_properties(tmp_path):
+    generation_dir = _make_generation(
+        tmp_path,
+        {
+            "modules/sample.py": (
+                "class Item:\n"
+                "    def __init__(self, name: str, count: int, tags: list[str]) -> None:\n"
+                "        self.name: str = name\n"
+                "        self.count: int = count\n"
+                "        self.tags: list[str] = tags\n"
+            )
+        },
+    )
+
+    _, csharp_dir = _build(tmp_path, generation_dir)
+    item = (csharp_dir / "sample" / "Item.cs").read_text(encoding="utf-8")
+
+    assert '[JsonPropertyName("name")]' in item
+    assert "public string Name { get; set; } = null!;" in item
+    assert "public int Count { get; set; }" in item
+    assert "public int Count { get; set; } = null!;" not in item
+    assert "public string[] Tags { get; set; } = null!;" in item

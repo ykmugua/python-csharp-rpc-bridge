@@ -534,13 +534,20 @@ def _factory_signature(class_info: dict, dto_names: set[str] | None = None) -> s
 
 def _dto_properties(class_info: dict, dto_names: set[str] | None = None) -> str:
     lines = []
+    known_dtos = dto_names or set()
     for field in class_info["fields"]:
         cs_name = _cs_property(field["name"])
-        cs_type = _cs_type(field["annotation"], dto_names)
+        cs_type = _cs_type(field["annotation"], known_dtos)
+        annotation_rank = _annotation_rank(field["annotation"])
+        leaf_type = _annotation_leaf_type(field["annotation"])
+        is_reference_type = (
+            leaf_type == "str" or annotation_rank > 0 or leaf_type in known_dtos
+        )
+        initializer = " = null!;" if is_reference_type else ""
         lines.append(
             f"        /// <summary>Gets or sets the Python field {field['name']}.</summary>\n"
             f"        [JsonPropertyName({json.dumps(field['name'])})]\n"
-            f"        public {cs_type} {cs_name} {{ get; set; }}"
+            f"        public {cs_type} {cs_name} {{ get; set; }}{initializer}"
         )
     return "\n\n".join(lines)
 

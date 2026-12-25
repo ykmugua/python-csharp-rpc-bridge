@@ -13,7 +13,7 @@ namespace Py.Mes_dashboard
         /// <summary>
         /// 发送心跳
         /// </summary>
-        public static bool send_hearbeats(string device_id, string stationunit, ref bool is_enable)
+        public static bool send_hearbeats(string device_id, int stationunit, ref bool is_enable)
         {
             var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_dashboard.send_hearbeats", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["is_enable"] = JsonValue.Create(is_enable) });
             var __rpc_output_0 = __rpc_response.GetOutput<bool>("is_enable");
@@ -35,7 +35,7 @@ namespace Py.Mes_dashboard
             ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_dashboard.send_test_group_start", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["barcodes"] = JsonSerializer.SerializeToNode(barcodes) });
 
         /// <summary>
-        /// "发送测试结束
+        /// 发送测试结束
         /// </summary>
         public static bool send_test_end(string device_id, int stationunit, int fixtureunit, string barcode, int result) =>
             ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_dashboard.send_test_end", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode), ["result"] = JsonValue.Create(result) });

@@ -123,3 +123,9 @@
 - `refresh`/`compile` 将 `meta.json` 复制到输出目录；脚本后端 `Runtime` 在下一次 RPC 调用前只比较输出目录 `meta.json` 的 SHA-256，变化时自动 `Runtime.Restart()`；打包后端不启用热重载。
 - 新增 ADR 0009、0010；更新 README、需求说明、项目介绍、AI 规范、GLOSSARY、生成产物与测试。
 - 验证：`pytest -q` 119 passed；`dotnet build examples/csharp/SampleExample.csproj -c Release` 0 warnings/errors；实际 `refresh` 后 `examples/out/meta.json` 存在且 `SampleExample.exe` 运行成功。
+
+## examples 使用端与文档边界（2026-12-25）
+
+- 新增项目级 `AGENTS.md` 长期约定：`examples/` 是使用端内容，不属于核心项目文档。
+- 修改 `examples/` 内的示例、业务模块、构建配置或生成物时，默认不更新 README、`docs/`、GLOSSARY、ADR、任务进度和 `.context/`；只有用户明确要求时才更新文档。
+- 仅涉及 `examples/` 的修改，`sync-save` 也不记录到 `.context/` 摘要、进度或同步记录，除非用户明确要求记录。

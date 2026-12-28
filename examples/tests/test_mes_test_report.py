@@ -219,8 +219,9 @@ MES_UPLOAD_FIELD_ORDER = [
     "stationunit",
     "fixturecode",
     "fixtureunit",
-    "programname",
+    "programcode",
     "programversion",
+    "programplanname",
     "testexecutetime",
     "testlongtime",
     "result",
@@ -237,8 +238,9 @@ def make_upload_request(details: str, **overrides):
         "stationunit": "0",
         "fixturecode": "F100-1",
         "fixtureunit": "0",
-        "programname": "TEST-DUT-001",
+        "programcode": "ICT_Program",
         "programversion": "V0.0.2",
+        "programplanname": "ICT-PLAN",
         "testexecutetime": "2025/4/22 13:55:35.123",
         "testlongtime": "00:00:06.300",
         "result": 1,
@@ -299,8 +301,9 @@ def test_upload_test_report_normalizes_optional_fields(monkeypatch):
         parse_test_report_details(str(RAW_REPORT)),
         fixturecode="",
         fixtureunit=" ",
-        programname="",
+        programcode="",
         programversion="",
+        programplanname="",
         testlongtime="",
     )
     captured = {}
@@ -314,8 +317,9 @@ def test_upload_test_report_normalizes_optional_fields(monkeypatch):
     assert upload_test_report(request) is True
     assert captured["fixturecode"] == "/"
     assert captured["fixtureunit"] == "/"
-    assert captured["programname"] == "/"
+    assert captured["programcode"] == "/"
     assert captured["programversion"] == "/"
+    assert captured["programplanname"] == "/"
     assert captured["testlongtime"] == "/"
 
 
@@ -387,8 +391,9 @@ def test_set_test_report_info_updates_first_group_only():
         "2",
         "F999",
         "1",
-        "NEW-PROGRAM",
+        "NEW-PROGRAM-CODE",
         "V9.9.9",
+        "NEW-PLAN",
     )
 
     assert updated is not original
@@ -398,8 +403,9 @@ def test_set_test_report_info_updates_first_group_only():
     assert updated.stationunit == "2"
     assert updated.fixturecode == "F999"
     assert updated.fixtureunit == "1"
-    assert updated.programname == "NEW-PROGRAM"
+    assert updated.programcode == "NEW-PROGRAM-CODE"
     assert updated.programversion == "V9.9.9"
+    assert updated.programplanname == "NEW-PLAN"
     assert updated.testexecutetime == original.testexecutetime
     assert updated.testlongtime == original.testlongtime
     assert updated.result == original.result
@@ -428,8 +434,9 @@ def test_set_test_report_result_info_updates_second_group_only():
     assert updated.stationunit == original.stationunit
     assert updated.fixturecode == original.fixturecode
     assert updated.fixtureunit == original.fixtureunit
-    assert updated.programname == original.programname
+    assert updated.programcode == original.programcode
     assert updated.programversion == original.programversion
+    assert updated.programplanname == original.programplanname
     assert updated.testexecutetime == "2026/12/25 01:02:03.456"
     assert updated.testlongtime == "00:00:02.500"
     assert updated.result == 0
@@ -451,6 +458,7 @@ def test_setters_defer_validation_to_upload():
         "/",
         "/",
         "/",
+        "/",
     )
     invalid = set_test_report_result_info(invalid, "", "/", 2, "[]", 2)
 
@@ -467,8 +475,9 @@ def test_setters_accept_none_request_and_build_request_step_by_step():
         "0",
         "F100-1",
         "0",
-        "TEST-PROGRAM",
+        "TEST-PROGRAM-CODE",
         "V1.0.0",
+        "TEST-PLAN",
     )
     request = set_test_report_result_info(
         request,
@@ -481,6 +490,7 @@ def test_setters_accept_none_request_and_build_request_step_by_step():
 
     assert request.barcode == "SN001"
     assert request.programversion == "V1.0.0"
+    assert request.programplanname == "TEST-PLAN"
     assert request.testexecutetime == "2026/12/25 16:17:00.000"
     assert request.result == 1
     assert request.details == details
@@ -497,6 +507,51 @@ def test_setters_accept_none_request_and_build_request_step_by_step():
     assert result_only.barcode == ""
     assert result_only.fixturecode == "/"
     assert result_only.result == 0
+
+
+@pytest.mark.parametrize(
+    ("programcode", "programversion", "programplanname"),
+    [
+        ("/", "V1.0.0", "/"),
+        ("/", "/", "PLAN"),
+        ("ICT_Program", "/", "/"),
+    ],
+)
+def test_upload_test_report_rejects_invalid_program_fields(
+    programcode,
+    programversion,
+    programplanname,
+):
+    request = make_upload_request(
+        parse_test_report_details(str(RAW_REPORT)),
+        programcode=programcode,
+        programversion=programversion,
+        programplanname=programplanname,
+    )
+
+    with pytest.raises(ValueError):
+        upload_test_report(request)
+
+
+def test_upload_test_report_accepts_program_without_plan(monkeypatch):
+    request = make_upload_request(
+        parse_test_report_details(str(RAW_REPORT)),
+        programcode="ICT_Program",
+        programversion="V1.0.0",
+        programplanname="/",
+    )
+    monkeypatch.setattr(
+        mes_contstant,
+        "request_envelope",
+        lambda *args, **kwargs: {
+            "success": True,
+            "code": "200",
+            "message": "上传成功",
+            "data": None,
+        },
+    )
+
+    assert upload_test_report(request) is True
 
 def test_upload_test_report_logs_structured_request_and_rejects_null(monkeypatch):
     request = make_upload_request(parse_test_report_details(str(RAW_REPORT)))

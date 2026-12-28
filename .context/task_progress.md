@@ -137,3 +137,11 @@
 - 测试报告解析与上传：新增 `examples/doc/read-report` 原始数据与模板、`examples/doc/MES上传接口文档.md`、`examples/doc/report-csv` 参考文档；`mes_test_report.py` 实现模板驱动的 `parse_test_report_details`（默认值、读取方向 `bool:`、`date:` 毫秒、MES 3.3 字段顺序），`TestReportUploadRequest` DTO（`details` 为 JSON 字符串，`result` / `isfinalreport` / `TestResult` 为整数 1/0），`upload_test_report` 校验并上传 `/api/v1/test-results`、记录请求与结果日志，`set_test_report_info` / `set_test_report_result_info` 分批设置并返回新 DTO，支持 `None` 起始请求。
 - 生成器与产物：`cs_gen.py` 为 C# DTO 引用类型属性生成 `= null!;`，消除 `CS8618`；补充生成器测试；重新生成 `examples/generation/demo/generated`；删除过期 `examples/generation/sample/generated`，CI 只生成并校验 demo 产物。
 - 验证：`uv run python -m pytest -q` -> 120 passed；`uv run python -m pytest examples/tests -q` -> 46 passed；`dotnet build examples/csharp/SampleExample.csproj -c Release` 0 warnings/errors；`build.bat` compile 到 `examples/out` 0 warnings/errors。
+
+## MES 上传接口 V1.4 程序字段适配（2026-12-28，examples）
+
+- 接口文档 V1.4 更新：`programname` 拆分为 `programcode`、`programversion`、`programplanname`；旧字段废弃，服务端 `extra="forbid"`。
+- `examples/generation/modules/mes_test_report.py`：DTO、`_empty_request`、`set_test_report_info`、`set_test_report_result_info` 与上传 payload 同步更新为 `programcode / programversion / programplanname`。
+- 上传前校验：空白归一为 `/`；`programcode == "/"` 时要求版本和计划名均为 `/`；`programcode != "/"` 时要求版本非 `/`，计划名可为 `/`；存在性仍由服务端校验。
+- 重新生成 `examples/generation/demo/generated` 并 compile 到 `examples/out`。
+- 验证：MES 专项测试 38 passed；`examples/tests` 50 passed；`SampleExample.csproj -c Release` 0 warnings / 0 errors。

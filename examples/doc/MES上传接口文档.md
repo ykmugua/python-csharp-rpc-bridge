@@ -77,8 +77,9 @@ barcode + testexecutetime + devicecode + testlongtime
   "stationunit": "string",
   "fixturecode": "string",
   "fixtureunit": "string",
-  "programname": "string",
+  "programcode": "string",
   "programversion": "string",
+  "programplanname": "string",
   "testexecutetime": "string",
   "result": 1,
   "testlongtime": "string",
@@ -89,7 +90,7 @@ barcode + testexecutetime + devicecode + testlongtime
 
 ### 3.2 顶层字段
 
-字段顺序与 [mesUploadTestDataFormat.json](mesUploadTestDataFormat.json) 保持一致。
+字段顺序与 [mesUploadTestDataFormat.json](mesUploadTestDataFormat.json) 保持一致。V1.4 起程序字段为 `programcode` / `programversion` / `programplanname`；`programname` 已废弃，请求体模型使用 `extra="forbid"`，继续上传旧字段会被拒绝（HTTP 422）。
 
 | 字段                |  类型  |     必填     | 示例                             | 说明                                         |
 | ------------------- | :----: | :----------: | -------------------------------- | -------------------------------------------- |
@@ -99,8 +100,9 @@ barcode + testexecutetime + devicecode + testlongtime
 | `stationunit`     | string | **是** | `0`                            | 设备工位序号（协议 0 基，界面显示值为其 `+1`），写入 `test_records.station_no`；整数字符串且须满足 `0 <= stationunit < station_count` |
 | `fixturecode`     | string | **是** | `F1002`                        | 治具编号；未配置治具或空值时传 `/`           |
 | `fixtureunit`     | string | **是** | `0`                            | 治具测试单元序号（协议 0 基），写入 `test_records.fixture_unit_no`；有治具时须在 `0..unit_count-1` 内，无治具时传 `/` |
-| `programname`     | string | **是** | `TEST-DUT-001`                 | 测试程序名称                                 |
-| `programversion`  | string | **是** | `V0.0.2`                       | 测试程序版本                                 |
+| `programcode`     | string | **是** | `ICT_Program`                  | 程序号；无程序传 `/`                          |
+| `programversion`  | string | **是** | `v1.0.0`                       | 程序版本；`programcode` 为 `/` 时必须为 `/`，否则必须为该程序下的未删除版本 |
+| `programplanname` | string | **是** | `ICT-PLAN`                     | 程序计划名；可为 `/`（有程序无计划），非 `/` 时必须为该 `programcode + programversion` 下未删除的程序计划 |
 | `testexecutetime` | string | **是** | `2025/4/22 13:55:35.123`       | 测试开始时间，格式 `yyyy/M/d HH:mm:ss.SSS` |
 | `testlongtime`    | string | **是** | `00:00:06.300`                 | 总耗时，格式 `HH:mm:ss.SSS`                |
 | `result`          | integer | **是** | `0`                            | 整单测试结论：`1=PASS`，`0=FAIL`             |
@@ -132,8 +134,9 @@ barcode + testexecutetime + devicecode + testlongtime
   "stationunit": "0",
   "fixturecode": "F1002",
   "fixtureunit": "0",
-  "programname": "TEST-DUT-001",
-  "programversion": "V0.0.2",
+  "programcode": "ICT_Program",
+  "programversion": "v1.0.0",
+  "programplanname": "ICT-PLAN",
   "testexecutetime": "2025/4/22 13:55:35.123",
   "testlongtime": "00:00:06.300",
   "result": 0,
@@ -279,7 +282,7 @@ flowchart TD
 - 请求路径：`POST /api/v1/test-results`，默认服务地址 `http://<服务器内网IP>:8000`。
 - 响应码：`"200"` 成功，`"400"` 业务失败；`message` 返回具体原因。
 - 请求体字段顺序与示例文件 [mesUploadTestDataFormat.json](mesUploadTestDataFormat.json) 保持一致。
-- 服务端写入 `test_records` 与 `test_record_details`，并更新流转总览、当前在制和流转事件。
+- 服务端写入 `test_records` 与 `test_record_details`，并更新流转总览、当前在制和流转事件；`test_records` 当前只保存 `program_version_id`、`program_name`、`program_version` 三个程序相关字段，不保存 `program_id`、`program_code`、`program_plan_id`、`program_plan_name`。
 - 本接口只写入测试报告、测试履历、工序流转和统计，不修改看板工位状态或条码槽位状态，也不因设备、工位、治具、治具测试单元禁用或达到使用次数上限而拦截；看板监控状态由 `/api/device/test-start` 和 `/api/device/test-end` 控制。
 - 每次成功写入一条新的整单报告时，服务端对报告对应的 `fixture_id + fixture_unit_no` 增加 1 次使用次数；`result=1/0` 均计入，一条整单报告只计 1 次，不按 `details` 条数计，重复幂等上传不增加。
 - 服务端按设备编号校验 `stationunit`（协议 0 基整数）满足 `0 <= stationunit < station_count`；按当前工序的设备型号 + 工位号（0 基）查找工位治具配置，配置了治具时校验治具型号和 `fixtureunit`（须满足 `0 <= fixtureunit < unit_count`），未配置治具时要求 `fixturecode`、`fixtureunit` 均为 `/`。
@@ -287,4 +290,4 @@ flowchart TD
 
 ---
 
-*版本：V1.4 | 最后同步：2026-12-17*
+*版本：V1.4 | 最后同步：2026-12-28*

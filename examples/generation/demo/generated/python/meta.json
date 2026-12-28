@@ -186,7 +186,7 @@
       "name": "mes_test_report",
       "python_module": "modules.mes_test_report",
       "namespace": "Py.Mes_test_report",
-      "source_hash": "afaeff9d110ab7789255e0903221d98c364cda2ef9aadc4c37727c9b305b7d63",
+      "source_hash": "406e9b19068cc64d85698ed3caec971cb2b6f5a53ac543334dc9a0c77a3c2f82",
       "doc": "MES 测试报告解析函数",
       "functions": [
         {
@@ -242,7 +242,7 @@
               "default": null
             },
             {
-              "name": "programname",
+              "name": "programcode",
               "annotation": "str",
               "direction": "in",
               "has_default": false,
@@ -250,6 +250,13 @@
             },
             {
               "name": "programversion",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programplanname",
               "annotation": "str",
               "direction": "in",
               "has_default": false,
@@ -384,7 +391,7 @@
               "default": null
             },
             {
-              "name": "programname",
+              "name": "programcode",
               "annotation": "str",
               "direction": "in",
               "has_default": false,
@@ -392,6 +399,13 @@
             },
             {
               "name": "programversion",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programplanname",
               "annotation": "str",
               "direction": "in",
               "has_default": false,
@@ -465,12 +479,17 @@
               "writable": true
             },
             {
-              "name": "programname",
+              "name": "programcode",
               "annotation": "str",
               "writable": true
             },
             {
               "name": "programversion",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "programplanname",
               "annotation": "str",
               "writable": true
             },
@@ -550,7 +569,7 @@
               "default": null
             },
             {
-              "name": "programname",
+              "name": "programcode",
               "annotation": "str",
               "direction": "in",
               "has_default": false,
@@ -558,6 +577,13 @@
             },
             {
               "name": "programversion",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "programplanname",
               "annotation": "str",
               "direction": "in",
               "has_default": false,
@@ -631,12 +657,17 @@
               "writable": true
             },
             {
-              "name": "programname",
+              "name": "programcode",
               "annotation": "str",
               "writable": true
             },
             {
               "name": "programversion",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "programplanname",
               "annotation": "str",
               "writable": true
             },

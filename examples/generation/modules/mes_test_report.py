@@ -21,8 +21,9 @@ class TestReportUploadRequest:
         stationunit: str,
         fixturecode: str,
         fixtureunit: str,
-        programname: str,
+        programcode: str,
         programversion: str,
+        programplanname: str,
         testexecutetime: str,
         testlongtime: str,
         result: int,
@@ -35,8 +36,9 @@ class TestReportUploadRequest:
         self.stationunit: str = stationunit
         self.fixturecode: str = fixturecode
         self.fixtureunit: str = fixtureunit
-        self.programname: str = programname
+        self.programcode: str = programcode
         self.programversion: str = programversion
+        self.programplanname: str = programplanname
         self.testexecutetime: str = testexecutetime
         self.testlongtime: str = testlongtime
         self.result: int = result
@@ -52,8 +54,9 @@ def _empty_request() -> TestReportUploadRequest:
         stationunit="",
         fixturecode="/",
         fixtureunit="/",
-        programname="/",
+        programcode="/",
         programversion="/",
+        programplanname="/",
         testexecutetime="",
         testlongtime="/",
         result=0,
@@ -70,8 +73,9 @@ def set_test_report_info(
     stationunit: str,
     fixturecode: str,
     fixtureunit: str,
-    programname: str,
+    programcode: str,
     programversion: str,
+    programplanname: str,
 ) -> TestReportUploadRequest:
     """设置测试报告的产品、设备、治具和程序信息。"""
     base = request if request is not None else _empty_request()
@@ -82,8 +86,9 @@ def set_test_report_info(
         stationunit=stationunit,
         fixturecode=fixturecode,
         fixtureunit=fixtureunit,
-        programname=programname,
+        programcode=programcode,
         programversion=programversion,
+        programplanname=programplanname,
         testexecutetime=base.testexecutetime,
         testlongtime=base.testlongtime,
         result=base.result,
@@ -109,8 +114,9 @@ def set_test_report_result_info(
         stationunit=base.stationunit,
         fixturecode=base.fixturecode,
         fixtureunit=base.fixtureunit,
-        programname=base.programname,
+        programcode=base.programcode,
         programversion=base.programversion,
+        programplanname=base.programplanname,
         testexecutetime=testexecutetime,
         testlongtime=testlongtime,
         result=result,
@@ -366,6 +372,16 @@ def _details_from_json(value: object) -> list[dict[str, object]]:
 
 
 def _build_upload_payload(request: TestReportUploadRequest) -> dict:
+    programcode = _optional_text(request.programcode, "programcode")
+    programversion = _optional_text(request.programversion, "programversion")
+    programplanname = _optional_text(request.programplanname, "programplanname")
+    if programcode == "/":
+        if programversion != "/":
+            raise ValueError("programversion must be '/' when programcode is '/'")
+        if programplanname != "/":
+            raise ValueError("programplanname must be '/' when programcode is '/'")
+    elif programversion == "/":
+        raise ValueError("programversion cannot be '/' when programcode is not '/'")
     return {
         "barcode": _required_text(request.barcode, "barcode"),
         "componentcode": _required_text(request.componentcode, "componentcode"),
@@ -373,8 +389,9 @@ def _build_upload_payload(request: TestReportUploadRequest) -> dict:
         "stationunit": _required_text(request.stationunit, "stationunit"),
         "fixturecode": _optional_text(request.fixturecode, "fixturecode"),
         "fixtureunit": _optional_text(request.fixtureunit, "fixtureunit"),
-        "programname": _optional_text(request.programname, "programname"),
-        "programversion": _optional_text(request.programversion, "programversion"),
+        "programcode": programcode,
+        "programversion": programversion,
+        "programplanname": programplanname,
         "testexecutetime": _required_text(request.testexecutetime, "testexecutetime"),
         "testlongtime": _optional_text(request.testlongtime, "testlongtime"),
         "result": _enum_flag(request.result, "result"),

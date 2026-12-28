@@ -13,8 +13,8 @@ namespace Py.Mes_test_report
         /// <summary>
         /// 设置测试报告的产品、设备、治具和程序信息。
         /// </summary>
-        public static TestReportUploadRequest set_test_report_info(TestReportUploadRequest request, string barcode, string componentcode, string devicecode, string stationunit, string fixturecode, string fixtureunit, string programname, string programversion) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<TestReportUploadRequest>("modules.mes_test_report.set_test_report_info", new JsonObject { ["request"] = JsonSerializer.SerializeToNode(request), ["barcode"] = JsonValue.Create(barcode), ["componentcode"] = JsonValue.Create(componentcode), ["devicecode"] = JsonValue.Create(devicecode), ["stationunit"] = JsonValue.Create(stationunit), ["fixturecode"] = JsonValue.Create(fixturecode), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["programname"] = JsonValue.Create(programname), ["programversion"] = JsonValue.Create(programversion) });
+        public static TestReportUploadRequest set_test_report_info(TestReportUploadRequest request, string barcode, string componentcode, string devicecode, string stationunit, string fixturecode, string fixtureunit, string programcode, string programversion, string programplanname) =>
+            ModulePlatform.PyfRpc.Runtime.Client.Invoke<TestReportUploadRequest>("modules.mes_test_report.set_test_report_info", new JsonObject { ["request"] = JsonSerializer.SerializeToNode(request), ["barcode"] = JsonValue.Create(barcode), ["componentcode"] = JsonValue.Create(componentcode), ["devicecode"] = JsonValue.Create(devicecode), ["stationunit"] = JsonValue.Create(stationunit), ["fixturecode"] = JsonValue.Create(fixturecode), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["programcode"] = JsonValue.Create(programcode), ["programversion"] = JsonValue.Create(programversion), ["programplanname"] = JsonValue.Create(programplanname) });
 
         /// <summary>
         /// 设置测试报告的执行时间、结果和明细。

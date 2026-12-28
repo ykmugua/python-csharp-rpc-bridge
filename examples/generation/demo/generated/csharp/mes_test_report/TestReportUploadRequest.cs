@@ -32,13 +32,17 @@ namespace Py.Mes_test_report
         [JsonPropertyName("fixtureunit")]
         public string Fixtureunit { get; set; } = null!;
 
-        /// <summary>Gets or sets the Python field programname.</summary>
-        [JsonPropertyName("programname")]
-        public string Programname { get; set; } = null!;
+        /// <summary>Gets or sets the Python field programcode.</summary>
+        [JsonPropertyName("programcode")]
+        public string Programcode { get; set; } = null!;
 
         /// <summary>Gets or sets the Python field programversion.</summary>
         [JsonPropertyName("programversion")]
         public string Programversion { get; set; } = null!;
+
+        /// <summary>Gets or sets the Python field programplanname.</summary>
+        [JsonPropertyName("programplanname")]
+        public string Programplanname { get; set; } = null!;
 
         /// <summary>Gets or sets the Python field testexecutetime.</summary>
         [JsonPropertyName("testexecutetime")]

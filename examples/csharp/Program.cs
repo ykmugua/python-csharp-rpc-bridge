@@ -1,19 +1,35 @@
 using System;
 using ModulePlatform.PyfRpc;
 
-// Optional runtime policy override (defaults: 30s timeout, no restart on timeout):
-// Runtime.Configure(timeoutMs: 30_000, restartOnTimeout: false);
-
 Runtime.Start();
 try
 {
-    bool isEnable = false;
-    Py.Mes_dashboard.Mes_dashboard_Functions.send_hearbeats("device-1", 0, ref isEnable);
-    Console.WriteLine($"isEnable = {isEnable},{DateTime.Now}");
-    Console.WriteLine($"random_num() = {Py.Sample.Sample_Functions.random_num()},{DateTime.Now}");
-    Console.WriteLine($"send_test_start = {Py.Mes_dashboard.Mes_dashboard_Functions.send_test_start("device-1", 0, 0, "barcode-001")},{DateTime.Now}");
-    Console.WriteLine($"send_test_end = {Py.Mes_dashboard.Mes_dashboard_Functions.send_test_end("device-1", 0, 0, "barcode-001", 0)},{DateTime.Now}");
-    Console.WriteLine($"变量路径 JSON = {Py.Mes_variables.Mes_variables_Functions.get_variables("c.a")},{DateTime.Now}");
+    string csvPath = @"E:\personal\xqk\python-csharp-rpc-bridge\examples\doc\read-report\原始数据.csv";
+    string details = Py.Mes_test_report.Mes_test_report_Functions.parse_test_report_details(csvPath);
+    Console.WriteLine(details);
+
+    var request = Py.Mes_test_report.Mes_test_report_Functions.set_test_report_info(
+        null!,
+        "71202011752609010004567V8083",
+        "C100",
+        "D100-1",
+        "0",
+        "F100-1",
+        "0",
+        "/",
+        "/",
+        "/");
+
+    request = Py.Mes_test_report.Mes_test_report_Functions.set_test_report_result_info(
+        request,
+        "2025/4/22 13:55:35.123",
+        "00:00:06.300",
+        result: 0,
+        details,
+        isfinalreport: 1);
+
+    bool uploaded = Py.Mes_test_report.Mes_test_report_Functions.upload_test_report(request);
+    Console.WriteLine($"MES upload result: {uploaded}");
 }
 finally
 {

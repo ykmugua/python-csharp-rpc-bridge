@@ -149,7 +149,7 @@ A per-build file under `logs/build/<yyyy-MM-dd>/`, named `build_<projectName>_<H
 _Avoid_: runtime log, stderr tail, build output
 
 **Runtime-stage log**:
-A per-start JSON Lines file under `logs/runtime/<yyyy-MM-dd>/`, named `runtime_<projectName>_<HH_mm_ss>.log`, recording significant backend lifecycle events, serious RPC failures, and explicit entries emitted through the **Business logging API**.
+A per-session JSON Lines file under `logs/runtime/<yyyy-MM-dd>/`, named `runtime_<projectName>_<HH_mm_ss>.log`, recording significant backend lifecycle events, serious RPC failures, and explicit entries emitted through the **Business logging API**. A runtime session that crosses local midnight continues in a new dated session file.
 _Avoid_: build-stage log, RPC error response, backend stderr tail
 
 **Business logging API**:
@@ -171,5 +171,4 @@ _Avoid_: Python exception, RPC error response, error code
 **Outputs envelope**:
 The optional top-level `outputs` object in an RPC response that carries updated **Ref parameter** and **Out parameter** values by parameter name.
 _Avoid_: result object, ref result, output params
-
 

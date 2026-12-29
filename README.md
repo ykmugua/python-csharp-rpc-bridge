@@ -257,7 +257,7 @@ logs/
 ```
 
 - **编译阶段日志**：`build_<project>_<HH_mm_ss>.log`，每次由 `build.bat` 进入构建编排器（`refresh` / `compile` / `pack`，选择构建项目之后）生成一个新文件，完整记录构建信息并 tee 到控制台；`uv` 返回后、`pause` 前默认再次回显完整日志，设置 `RPC_BUILD_ECHO_LOG=0` 可关闭成功构建的回显；构建失败时仍强制回显完整日志。
-- **运行阶段日志**：`runtime_<project>_<HH_mm_ss>.log`，每次 C# `StdioRpcClient.Start()` 启动尝试生成一个新文件（包括 `Restart`、超时自动重启、启动失败或 breaker 阻止启动），采用 JSON Lines，只记录重要生命周期事件、严重 RPC 错误和业务显式写入的日志。
+- **运行阶段日志**：`runtime_<project>_<HH_mm_ss>.log`，每次 C# `StdioRpcClient.Start()` 启动尝试生成一个新文件（包括 `Restart`、超时自动重启、启动失败或 breaker 阻止启动）；运行期间跨过本地午夜时，会自动在次日目录下创建新的会话文件继续写入，采用 JSON Lines，只记录重要生命周期事件、严重 RPC 错误和业务显式写入的日志。
 - 同一秒内如果文件名已存在，追加 `_1`、`_2` 等后缀，不覆盖已有日志；项目选择前的项目根/配置错误只显示控制台。
 
 `PYF_LOG_LEVEL` 控制运行日志级别，默认 `INFO`，可用 `DEBUG`、`INFO`、`WARN`、`ERROR`。C# 桥接库负责写入 runtime 日志并捕获 Python stderr 中的结构化业务日志；不会污染 RPC 协议 stdout。

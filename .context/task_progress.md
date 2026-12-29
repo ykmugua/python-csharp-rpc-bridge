@@ -145,3 +145,9 @@
 - 上传前校验：空白归一为 `/`；`programcode == "/"` 时要求版本和计划名均为 `/`；`programcode != "/"` 时要求版本非 `/`，计划名可为 `/`；存在性仍由服务端校验。
 - 重新生成 `examples/generation/demo/generated` 并 compile 到 `examples/out`。
 - 验证：MES 专项测试 38 passed；`examples/tests` 50 passed；`SampleExample.csproj -c Release` 0 warnings / 0 errors。
+
+## 运行日志跨天滚动（2026-12-29，核心）
+
+- `RuntimeLogWriter` 记录当前会话本地日期，`WriteLine` 写入前按日志时间戳判断本地日期；跨过午夜时在 `logs/runtime/<次日日期>/` 下创建新的 `runtime_<project>_<HH_mm_ss>.log` 继续写入，同一天复用当前会话文件。
+- `BeginSession()` 仍按每次启动创建会话文件；同步更新 README、需求说明、项目介绍、AI 规范、GLOSSARY 与 ADR 0004。
+- 验证：桥接库 `ModulePlatform.csproj -c Release` 0 warnings / 0 errors；临时 C# 验证程序确认 23:59:59 与次日 00:00:01 分落两个日期目录且同日后续日志追加到次日文件（验证程序已删除）。

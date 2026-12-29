@@ -18,6 +18,7 @@ internal sealed class RuntimeLogWriter
     private readonly string _rootDirectory;
     private readonly string _moduleName;
     private readonly int _threshold;
+    private string? _sessionDate;
     private string? _sessionPath;
 
     public RuntimeLogWriter(string moduleName, string? logDirectory = null, string? backendDirectory = null)
@@ -46,7 +47,9 @@ internal sealed class RuntimeLogWriter
     {
         lock (_sync)
         {
-            _sessionPath = CreateSessionPathLocked(DateTimeOffset.Now);
+            var startedAt = DateTimeOffset.Now;
+            _sessionDate = LocalDate(startedAt);
+            _sessionPath = CreateSessionPathLocked(startedAt);
         }
     }
 
@@ -134,7 +137,12 @@ internal sealed class RuntimeLogWriter
         {
             lock (_sync)
             {
-                _sessionPath ??= CreateSessionPathLocked(timestamp);
+                var date = LocalDate(timestamp);
+                if (_sessionPath is null || !string.Equals(_sessionDate, date, StringComparison.Ordinal))
+                {
+                    _sessionDate = date;
+                    _sessionPath = CreateSessionPathLocked(timestamp);
+                }
                 if (_sessionPath is null)
                     return;
                 using var stream = new FileStream(_sessionPath, FileMode.Append, FileAccess.Write, FileShare.Read);
@@ -148,6 +156,9 @@ internal sealed class RuntimeLogWriter
             // Logging must never break RPC execution.
         }
     }
+
+    private static string LocalDate(DateTimeOffset timestamp) =>
+        timestamp.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private string? CreateSessionPathLocked(DateTimeOffset startedAt)
     {
@@ -255,4 +266,3 @@ internal sealed class RuntimeLogWriter
     private static int ParseLevel(string? configured, int fallback) =>
         string.IsNullOrWhiteSpace(configured) ? fallback : LevelRank(NormalizeLevel(configured));
 }
-

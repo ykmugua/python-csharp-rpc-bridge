@@ -220,7 +220,7 @@ def process(value: int) -> int:
 ```
 
 - 可用函数：`log_debug`、`log_info`、`log_warn`、`log_error`。
-- 日志写入 stderr 的结构化 JSON Lines，并由 C# 桥接库捕获到当前 runtime 启动对应的 `logs/runtime/<yyyy-MM-dd>/runtime_<project>_<HH_mm_ss>.log`。
+- 日志写入 stderr 的结构化 JSON Lines，并由 C# 桥接库捕获到当前 runtime 会话对应的 `logs/runtime/<yyyy-MM-dd>/runtime_<project>_<HH_mm_ss>.log`；运行期间跨本地午夜时自动切换到次日目录下的新会话文件。
 - 自动附带当前 `request_id`、`method` 和 `module`；调用方显式传入的 `fields` 会记录在 `fields` 中。
 - 不要用 `print` 或写 stdout；stdout 是 RPC 协议通道。
 - 不要自动记录完整请求参数和返回值；`PYF_LOG_LEVEL` 默认 `INFO`，可用 `DEBUG`、`INFO`、`WARN`、`ERROR`。
@@ -258,4 +258,3 @@ def try_parse(text: str, result: Out[int]) -> bool:
 - `Out` 在正常返回前必须通过 `.value` 赋值，否则服务端返回 `OutputNotAssigned`；
 - 失败时 C# 不修改 `ref` 参数；只有成功 RPC 且全部输出解码成功后才原子回写；
 - DTO/数组按值复制，不保留对象身份。
-

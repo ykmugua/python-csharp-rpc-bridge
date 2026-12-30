@@ -1,6 +1,7 @@
 import json
 
 import pytest
+import requests
 
 from modules import mes_workpiece
 from modules.mes_contstant import REQUESTS_HEADER, REQUESTS_TIMEROUT
@@ -31,37 +32,54 @@ def install_fake_request(monkeypatch, *responses):
 
     def fake_request(method, url, **kwargs):
         calls.append((method, url, kwargs))
-        return pending.pop(0)
+        response = pending.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
 
     monkeypatch.setattr("modules.mes_contstant.requests.request", fake_request)
     return calls
 
 
-def test_inbound_workpiece_returns_data_and_posts_full_body(monkeypatch):
-    workpiece_data = {
+def context_payload():
+    return {
         "traycode": "T02001",
         "componentcode": "L120201091",
         "processcode": "MAX-TEST",
         "stepon": "1",
-        "next_step": "2",
-        "count": 2,
         "barcodes": ["123", "456"],
     }
+
+
+def assert_context(context):
+    assert context.traycode == "T02001"
+    assert context.componentcode == "L120201091"
+    assert context.processcode == "MAX-TEST"
+    assert context.stepon == "1"
+    assert context.barcodes == ["123", "456"]
+
+
+def test_inbound_workpiece_success_fills_out_dto_and_posts_body(monkeypatch):
     calls = install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(data=workpiece_data)),
+        FakeResponse(envelope(data=context_payload())),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
 
-    result = mes_workpiece.inbound_workpiece(
+    assert mes_workpiece.inbound_workpiece(
         ["123", "/", "456", "/"],
         "T02001",
         "39C0-L2-1F-DIP16-FCT01",
         "L120201091",
         "MAX-TEST",
+        data,
+        message,
         "1",
-    )
+    ) is True
+    assert message.value == "成功"
+    assert_context(data.value)
 
-    assert result == workpiece_data
     method, url, kwargs = calls[0]
     assert method == "POST"
     assert url == "http://127.0.0.1:8000/api/workpiece/inbound"
@@ -78,20 +96,23 @@ def test_inbound_workpiece_returns_data_and_posts_full_body(monkeypatch):
     assert kwargs["timeout"] == REQUESTS_TIMEROUT
 
 
-def test_inbound_workpiece_omits_optional_stepon_when_not_provided(monkeypatch):
+def test_inbound_workpiece_omits_empty_optional_stepon(monkeypatch):
     calls = install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(data={"traycode": "/", "barcodes": ["123"]})),
+        FakeResponse(envelope(data=context_payload())),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
 
-    mes_workpiece.inbound_workpiece(
+    assert mes_workpiece.inbound_workpiece(
         ["123"],
         "/",
         "39C0-L2-1F-DIP16-FCT01",
         "L120201091",
         "MAX-TEST",
-    )
-
+        data,
+        message,
+    ) is True
     assert calls[0][2]["json"] == {
         "barcodes": ["123"],
         "traycode": "/",
@@ -101,7 +122,7 @@ def test_inbound_workpiece_omits_optional_stepon_when_not_provided(monkeypatch):
     }
 
 
-def test_inbound_workpiece_raises_runtime_error_for_business_failure(monkeypatch):
+def test_inbound_workpiece_business_failure_returns_false_and_fills_message(monkeypatch):
     install_fake_request(
         monkeypatch,
         FakeResponse(
@@ -113,25 +134,31 @@ def test_inbound_workpiece_raises_runtime_error_for_business_failure(monkeypatch
             )
         ),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
 
-    with pytest.raises(
-        RuntimeError,
-        match="POST /api/workpiece/inbound failed: code=409, message=载具 T02001 当前已有在制，设备端不能重复入站",
-    ):
-        mes_workpiece.inbound_workpiece(
-            ["123", "/", "456", "/"],
-            "T02001",
-            "39C0-L2-1F-DIP16-FCT01",
-            "L120201091",
-            "MAX-TEST",
-        )
+    assert mes_workpiece.inbound_workpiece(
+        ["123", "/", "456", "/"],
+        "T02001",
+        "39C0-L2-1F-DIP16-FCT01",
+        "L120201091",
+        "MAX-TEST",
+        data,
+        message,
+    ) is False
+    assert message.value == "载具 T02001 当前已有在制，设备端不能重复入站"
+    empty = data.value
+    assert empty.traycode == "/"
+    assert empty.barcodes == []
 
 
-def test_inbound_workpiece_raises_runtime_error_for_http_failure(monkeypatch):
+def test_inbound_workpiece_http_failure_raises_protocol_error(monkeypatch):
     install_fake_request(
         monkeypatch,
         FakeResponse({"detail": [{"msg": "Field required"}]}, status_code=422),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
 
     with pytest.raises(
         RuntimeError,
@@ -143,28 +170,28 @@ def test_inbound_workpiece_raises_runtime_error_for_http_failure(monkeypatch):
             "39C0-L2-1F-DIP16-FCT01",
             "L120201091",
             "MAX-TEST",
+            data,
+            message,
         )
 
 
-def test_get_workpiece_context_returns_data_and_sends_query_parameters(monkeypatch):
-    context_data = {
-        "traycode": "T02001",
-        "componentcode": "L120201091",
-        "processcode": "MAX-TEST",
-        "stepon": "1",
-        "barcodes": ["123", "456"],
-    }
+def test_get_workpiece_context_success_fills_out_dto_and_sends_query(monkeypatch):
     calls = install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(data=context_data)),
+        FakeResponse(envelope(data=context_payload())),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
 
-    result = mes_workpiece.get_workpiece_context(
+    assert mes_workpiece.get_workpiece_context(
+        data,
+        message,
         barcode="123",
         traycode="T02001",
-    )
+    ) is True
+    assert message.value == "成功"
+    assert_context(data.value)
 
-    assert result == context_data
     method, url, kwargs = calls[0]
     assert method == "GET"
     assert url == "http://127.0.0.1:8000/api/workpiece/context"
@@ -174,26 +201,28 @@ def test_get_workpiece_context_returns_data_and_sends_query_parameters(monkeypat
     assert kwargs["timeout"] == REQUESTS_TIMEROUT
 
 
-def test_get_workpiece_context_preserves_explicit_values_and_omits_missing_ones(
-    monkeypatch,
-):
+def test_get_workpiece_context_placeholder_parameters_are_omitted(monkeypatch):
     calls = install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(data={"traycode": "T02001", "barcodes": ["123"]})),
-        FakeResponse(envelope(data={"traycode": "/", "barcodes": ["123"]})),
-        FakeResponse(envelope(data={"traycode": "/", "barcodes": ["123"]})),
+        FakeResponse(envelope(data=context_payload())),
+        FakeResponse(envelope(data=context_payload())),
+        FakeResponse(envelope(data=context_payload())),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
 
-    mes_workpiece.get_workpiece_context(barcode="", traycode="T02001")
-    mes_workpiece.get_workpiece_context(traycode="T02001")
-    mes_workpiece.get_workpiece_context()
+    assert mes_workpiece.get_workpiece_context(data, message) is True
+    assert mes_workpiece.get_workpiece_context(data, message, barcode="123") is True
+    assert mes_workpiece.get_workpiece_context(data, message, traycode="T02001") is True
 
-    assert calls[0][2]["params"] == {"barcode": "", "traycode": "T02001"}
-    assert calls[1][2]["params"] == {"traycode": "T02001"}
-    assert calls[2][2]["params"] is None
+    assert calls[0][2]["params"] is None
+    assert calls[1][2]["params"] == {"barcode": "123"}
+    assert calls[2][2]["params"] == {"traycode": "T02001"}
 
 
-def test_get_workpiece_context_raises_runtime_error_for_business_failure(monkeypatch):
+def test_get_workpiece_context_business_failure_returns_false_and_fills_message(
+    monkeypatch,
+):
     install_fake_request(
         monkeypatch,
         FakeResponse(
@@ -205,32 +234,48 @@ def test_get_workpiece_context_raises_runtime_error_for_business_failure(monkeyp
             )
         ),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
 
-    with pytest.raises(
-        RuntimeError,
-        match="GET /api/workpiece/context failed: code=404, message=未找到在制工件，请先入站",
-    ):
-        mes_workpiece.get_workpiece_context(barcode="123")
+    assert mes_workpiece.get_workpiece_context(data, message, barcode="123") is False
+    assert message.value == "未找到在制工件，请先入站"
+    empty = data.value
+    assert empty.traycode == "/"
+    assert empty.barcodes == []
 
 
-def test_get_workpiece_context_raises_runtime_error_for_http_failure(monkeypatch):
+def test_get_workpiece_context_network_failure_raises_protocol_error(monkeypatch):
     install_fake_request(
         monkeypatch,
-        FakeResponse(
-            envelope(False, "500", "MES 内部错误", None),
-            status_code=500,
-        ),
+        requests.ConnectionError("connection refused"),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
 
-    with pytest.raises(RuntimeError, match="HTTP 500.*500.*MES 内部错误"):
-        mes_workpiece.get_workpiece_context(barcode="123")
+    with pytest.raises(RuntimeError, match="request failed: connection refused"):
+        mes_workpiece.get_workpiece_context(data, message, barcode="123")
 
 
-def test_workpiece_endpoints_require_object_data(monkeypatch):
+def test_get_workpiece_context_invalid_envelope_raises_protocol_error(monkeypatch):
     install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(data=["unexpected"])),
+        FakeResponse({"success": True, "code": "200"}),
     )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
+
+    with pytest.raises(RuntimeError, match="missing data, message"):
+        mes_workpiece.get_workpiece_context(data, message, barcode="123")
+
+
+def test_workpiece_invalid_success_data_raises_protocol_error(monkeypatch):
+    install_fake_request(
+        monkeypatch,
+        FakeResponse(envelope(data=[])),
+    )
+    data = mes_workpiece.Out()
+    message = mes_workpiece.Out()
+
     with pytest.raises(
         RuntimeError,
         match="POST /api/workpiece/inbound failed: response data is not an object",
@@ -241,14 +286,6 @@ def test_workpiece_endpoints_require_object_data(monkeypatch):
             "39C0-L2-1F-DIP16-FCT01",
             "L120201091",
             "MAX-TEST",
+            data,
+            message,
         )
-
-    install_fake_request(
-        monkeypatch,
-        FakeResponse(envelope(data=None)),
-    )
-    with pytest.raises(
-        RuntimeError,
-        match="GET /api/workpiece/context failed: response data is not an object",
-    ):
-        mes_workpiece.get_workpiece_context(barcode="123")

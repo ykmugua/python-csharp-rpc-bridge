@@ -16,6 +16,14 @@ _Avoid_: DTO, value object, wrapper
 A JSON document passed across the RPC boundary as the contents of a Python `str` parameter and parsed explicitly by the business function.
 _Avoid_: DTO, JSON object payload, JsonObject
 
+**Business result**:
+A MES client function outcome expressed by a `bool` return value, with an out DTO and `message` filled from the MES response envelope. A business failure returns `false` and does not raise.
+_Avoid_: business success flag, envelope result
+
+**Protocol exception**:
+A transport failure, HTTP 4xx/5xx response, invalid MES response envelope, or invalid success-data shape that propagates as an exception because no valid business result can be interpreted.
+_Avoid_: protocol error result, envelope exception
+
 **Single-variable typed write/delete wrapper**:
 A generated business helper that accepts one variable path and one strongly typed value (or only one path for deletion), converts it into a single `set` or `delete` entry, and delegates to the underlying raw JSON update payload. It returns `bool` on success and raises on failed HTTP or non-zero response codes.
 _Avoid_: batch update, raw PATCH payload

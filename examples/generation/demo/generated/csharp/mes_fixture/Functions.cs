@@ -7,13 +7,21 @@ using System.Text.Json.Nodes;
 
 namespace Py.Mes_fixture
 {
-    /// <summary>MES 治具设备端 API 客户端辅助函数。</summary>
+    /// <summary>MES 治具设备端 API RPC 客户端。</summary>
     public static class Mes_fixture_Functions
     {
         /// <summary>
-        /// 按治具识别编号查询治具码与完整治具信息。
+        /// 按治具识别编号查询治具信息；业务失败返回 False。
         /// </summary>
-        public static string get_fixture_code(string fixture_number) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string>("modules.mes_fixture.get_fixture_code", new JsonObject { ["fixture_number"] = JsonValue.Create(fixture_number) });
+        public static bool get_fixture_code(string fixture_number, out FixtureInfo data, out string message)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_fixture.get_fixture_code", new JsonObject { ["fixture_number"] = JsonValue.Create(fixture_number) });
+            var __rpc_output_0 = __rpc_response.GetOutput<FixtureInfo>("data");
+            var __rpc_output_1 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_fixture.get_fixture_code");
+            data = __rpc_output_0;
+            message = __rpc_output_1;
+            return __rpc_return;
+        }
     }
 }

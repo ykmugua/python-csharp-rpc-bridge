@@ -7,19 +7,35 @@ using System.Text.Json.Nodes;
 
 namespace Py.Mes_workpiece
 {
-    /// <summary>MES 工件设备端 API 客户端辅助函数。</summary>
+    /// <summary>MES 工件设备端 API RPC 客户端。</summary>
     public static class Mes_workpiece_Functions
     {
         /// <summary>
-        /// 建立工件当前在制记录并返回入站后的工件上下文。
+        /// 建立工件当前在制记录；业务失败返回 False。
         /// </summary>
-        public static string inbound_workpiece(string[] barcodes, string traycode, string devicecode, string componentcode, string processcode, string stepon) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string>("modules.mes_workpiece.inbound_workpiece", new JsonObject { ["barcodes"] = JsonSerializer.SerializeToNode(barcodes), ["traycode"] = JsonValue.Create(traycode), ["devicecode"] = JsonValue.Create(devicecode), ["componentcode"] = JsonValue.Create(componentcode), ["processcode"] = JsonValue.Create(processcode), ["stepon"] = JsonValue.Create(stepon) });
+        public static bool inbound_workpiece(string[] barcodes, string traycode, string devicecode, string componentcode, string processcode, out WorkpieceContext data, out string message, string stepon)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_workpiece.inbound_workpiece", new JsonObject { ["barcodes"] = JsonSerializer.SerializeToNode(barcodes), ["traycode"] = JsonValue.Create(traycode), ["devicecode"] = JsonValue.Create(devicecode), ["componentcode"] = JsonValue.Create(componentcode), ["processcode"] = JsonValue.Create(processcode), ["stepon"] = JsonValue.Create(stepon) });
+            var __rpc_output_0 = __rpc_response.GetOutput<WorkpieceContext>("data");
+            var __rpc_output_1 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_workpiece.inbound_workpiece");
+            data = __rpc_output_0;
+            message = __rpc_output_1;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按条码或载具查询当前在制工件上下文。
+        /// 按条码或载具查询当前在制工件上下文；业务失败返回 False。
         /// </summary>
-        public static string get_workpiece_context(string barcode, string traycode) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string>("modules.mes_workpiece.get_workpiece_context", new JsonObject { ["barcode"] = JsonValue.Create(barcode), ["traycode"] = JsonValue.Create(traycode) });
+        public static bool get_workpiece_context(out WorkpieceContext data, out string message, string barcode, string traycode)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_workpiece.get_workpiece_context", new JsonObject { ["barcode"] = JsonValue.Create(barcode), ["traycode"] = JsonValue.Create(traycode) });
+            var __rpc_output_0 = __rpc_response.GetOutput<WorkpieceContext>("data");
+            var __rpc_output_1 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_workpiece.get_workpiece_context");
+            data = __rpc_output_0;
+            message = __rpc_output_1;
+            return __rpc_return;
+        }
     }
 }

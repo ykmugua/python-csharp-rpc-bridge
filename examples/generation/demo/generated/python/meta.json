@@ -186,8 +186,8 @@
       "name": "mes_fixture",
       "python_module": "modules.mes_fixture",
       "namespace": "Py.Mes_fixture",
-      "source_hash": "a6a6ec2d5da524a8968dc48279b12669b685b3f0ae1cb457627110b9260289f6",
-      "doc": "MES 治具设备端 API 客户端辅助函数。",
+      "source_hash": "16f94c2ff42319ddc60f1731a0d40da7b7122c06c76aa9944f8e54675dbff6eb",
+      "doc": "MES 治具设备端 API RPC 客户端。",
       "functions": [
         {
           "name": "get_fixture_code",
@@ -198,20 +198,354 @@
               "direction": "in",
               "has_default": false,
               "default": null
+            },
+            {
+              "name": "data",
+              "annotation": "FixtureInfo",
+              "direction": "out",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "message",
+              "annotation": "str",
+              "direction": "out",
+              "has_default": false,
+              "default": null
             }
           ],
-          "return_annotation": "str",
-          "doc": "按治具识别编号查询治具码与完整治具信息。"
+          "return_annotation": "bool",
+          "doc": "按治具识别编号查询治具信息；业务失败返回 False。"
         }
       ],
-      "classes": [],
-      "dtos": []
+      "classes": [
+        {
+          "name": "FixtureUnitState",
+          "init_params": [
+            {
+              "name": "fixture_unit_no",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "enabled",
+              "annotation": "bool",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "usage_count",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "usage_limit_reached",
+              "annotation": "bool",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "fields": [
+            {
+              "name": "fixture_unit_no",
+              "annotation": "int",
+              "writable": true
+            },
+            {
+              "name": "enabled",
+              "annotation": "bool",
+              "writable": true
+            },
+            {
+              "name": "usage_count",
+              "annotation": "int",
+              "writable": true
+            },
+            {
+              "name": "usage_limit_reached",
+              "annotation": "bool",
+              "writable": true
+            }
+          ],
+          "methods": []
+        },
+        {
+          "name": "FixtureInfo",
+          "init_params": [
+            {
+              "name": "fixture_code",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixture_name",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixture_number",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixture_model",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "unit_count",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "enabled",
+              "annotation": "bool",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "remark",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "testunit_states",
+              "annotation": "list[FixtureUnitState]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "fields": [
+            {
+              "name": "fixture_code",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixture_name",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixture_number",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixture_model",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "unit_count",
+              "annotation": "int",
+              "writable": true
+            },
+            {
+              "name": "enabled",
+              "annotation": "bool",
+              "writable": true
+            },
+            {
+              "name": "remark",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "testunit_states",
+              "annotation": "list[FixtureUnitState]",
+              "writable": true
+            }
+          ],
+          "methods": []
+        }
+      ],
+      "dtos": [
+        {
+          "name": "FixtureUnitState",
+          "init_params": [
+            {
+              "name": "fixture_unit_no",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "enabled",
+              "annotation": "bool",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "usage_count",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "usage_limit_reached",
+              "annotation": "bool",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "fields": [
+            {
+              "name": "fixture_unit_no",
+              "annotation": "int",
+              "writable": true
+            },
+            {
+              "name": "enabled",
+              "annotation": "bool",
+              "writable": true
+            },
+            {
+              "name": "usage_count",
+              "annotation": "int",
+              "writable": true
+            },
+            {
+              "name": "usage_limit_reached",
+              "annotation": "bool",
+              "writable": true
+            }
+          ]
+        },
+        {
+          "name": "FixtureInfo",
+          "init_params": [
+            {
+              "name": "fixture_code",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixture_name",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixture_number",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "fixture_model",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "unit_count",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "enabled",
+              "annotation": "bool",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "remark",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "testunit_states",
+              "annotation": "list[FixtureUnitState]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "fields": [
+            {
+              "name": "fixture_code",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixture_name",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixture_number",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "fixture_model",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "unit_count",
+              "annotation": "int",
+              "writable": true
+            },
+            {
+              "name": "enabled",
+              "annotation": "bool",
+              "writable": true
+            },
+            {
+              "name": "remark",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "testunit_states",
+              "annotation": "list[FixtureUnitState]",
+              "writable": true
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "mes_test_report",
       "python_module": "modules.mes_test_report",
       "namespace": "Py.Mes_test_report",
-      "source_hash": "1cf37720d71dd44708ab60e78393ecaf869372d568432b8be3e7243f55e9001d",
+      "source_hash": "406e9b19068cc64d85698ed3caec971cb2b6f5a53ac543334dc9a0c77a3c2f82",
       "doc": "MES 测试报告解析函数",
       "functions": [
         {
@@ -1062,8 +1396,8 @@
       "name": "mes_workpiece",
       "python_module": "modules.mes_workpiece",
       "namespace": "Py.Mes_workpiece",
-      "source_hash": "7da6410495e44bac994b7eb8c837021e32ac9736c2c8980c0d237ae88c24bfa6",
-      "doc": "MES 工件设备端 API 客户端辅助函数。",
+      "source_hash": "8ac59d28e86ecc80cd78979c4f647476042d317b7ec28201717d833aacc83f3d",
+      "doc": "MES 工件设备端 API RPC 客户端。",
       "functions": [
         {
           "name": "inbound_workpiece",
@@ -1104,19 +1438,47 @@
               "default": null
             },
             {
+              "name": "data",
+              "annotation": "WorkpieceContext",
+              "direction": "out",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "message",
+              "annotation": "str",
+              "direction": "out",
+              "has_default": false,
+              "default": null
+            },
+            {
               "name": "stepon",
               "annotation": "str",
               "direction": "in",
               "has_default": true,
-              "default": "/"
+              "default": ""
             }
           ],
-          "return_annotation": "str",
-          "doc": "建立工件当前在制记录并返回入站后的工件上下文。"
+          "return_annotation": "bool",
+          "doc": "建立工件当前在制记录；业务失败返回 False。"
         },
         {
           "name": "get_workpiece_context",
           "params": [
+            {
+              "name": "data",
+              "annotation": "WorkpieceContext",
+              "direction": "out",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "message",
+              "annotation": "str",
+              "direction": "out",
+              "has_default": false,
+              "default": null
+            },
             {
               "name": "barcode",
               "annotation": "str",
@@ -1132,12 +1494,149 @@
               "default": "/"
             }
           ],
-          "return_annotation": "str",
-          "doc": "按条码或载具查询当前在制工件上下文。"
+          "return_annotation": "bool",
+          "doc": "按条码或载具查询当前在制工件上下文；业务失败返回 False。"
         }
       ],
-      "classes": [],
-      "dtos": []
+      "classes": [
+        {
+          "name": "WorkpieceContext",
+          "init_params": [
+            {
+              "name": "traycode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "processcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stepon",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "barcodes",
+              "annotation": "list[str]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "fields": [
+            {
+              "name": "traycode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "processcode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "stepon",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "barcodes",
+              "annotation": "list[str]",
+              "writable": true
+            }
+          ],
+          "methods": []
+        }
+      ],
+      "dtos": [
+        {
+          "name": "WorkpieceContext",
+          "init_params": [
+            {
+              "name": "traycode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "processcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stepon",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "barcodes",
+              "annotation": "list[str]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "fields": [
+            {
+              "name": "traycode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "processcode",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "stepon",
+              "annotation": "str",
+              "writable": true
+            },
+            {
+              "name": "barcodes",
+              "annotation": "list[str]",
+              "writable": true
+            }
+          ]
+        }
+      ]
     },
     {
       "name": "sample",

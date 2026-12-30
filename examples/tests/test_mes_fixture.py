@@ -63,7 +63,7 @@ def test_get_fixture_code_returns_data_and_sends_query_parameter(monkeypatch):
 
     result = mes_fixture.get_fixture_code("NB-NO-001")
 
-    assert result == fixture_data
+    assert json.loads(result) == fixture_data
     method, url, kwargs = calls[0]
     assert method == "GET"
     assert url == "http://127.0.0.1:8000/api/fixture/code"

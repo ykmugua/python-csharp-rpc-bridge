@@ -61,7 +61,7 @@ def test_inbound_workpiece_returns_data_and_posts_full_body(monkeypatch):
         "1",
     )
 
-    assert result == workpiece_data
+    assert json.loads(result) == workpiece_data
     method, url, kwargs = calls[0]
     assert method == "POST"
     assert url == "http://127.0.0.1:8000/api/workpiece/inbound"
@@ -78,7 +78,7 @@ def test_inbound_workpiece_returns_data_and_posts_full_body(monkeypatch):
     assert kwargs["timeout"] == REQUESTS_TIMEROUT
 
 
-def test_inbound_workpiece_omits_optional_stepon_when_not_provided(monkeypatch):
+def test_inbound_workpiece_sends_default_stepon_when_not_provided(monkeypatch):
     calls = install_fake_request(
         monkeypatch,
         FakeResponse(envelope(data={"traycode": "/", "barcodes": ["123"]})),
@@ -98,9 +98,9 @@ def test_inbound_workpiece_omits_optional_stepon_when_not_provided(monkeypatch):
         "devicecode": "39C0-L2-1F-DIP16-FCT01",
         "componentcode": "L120201091",
         "processcode": "MAX-TEST",
+        "processcode": "MAX-TEST",
+        "stepon": "/",
     }
-
-
 def test_inbound_workpiece_raises_runtime_error_for_business_failure(monkeypatch):
     install_fake_request(
         monkeypatch,
@@ -164,7 +164,7 @@ def test_get_workpiece_context_returns_data_and_sends_query_parameters(monkeypat
         traycode="T02001",
     )
 
-    assert result == context_data
+    assert json.loads(result) == context_data
     method, url, kwargs = calls[0]
     assert method == "GET"
     assert url == "http://127.0.0.1:8000/api/workpiece/context"
@@ -252,3 +252,5 @@ def test_workpiece_endpoints_require_object_data(monkeypatch):
         match="GET /api/workpiece/context failed: response data is not an object",
     ):
         mes_workpiece.get_workpiece_context(barcode="123")
+
+

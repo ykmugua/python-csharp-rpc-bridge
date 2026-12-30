@@ -183,10 +183,35 @@
       "dtos": []
     },
     {
+      "name": "mes_fixture",
+      "python_module": "modules.mes_fixture",
+      "namespace": "Py.Mes_fixture",
+      "source_hash": "a6a6ec2d5da524a8968dc48279b12669b685b3f0ae1cb457627110b9260289f6",
+      "doc": "MES 治具设备端 API 客户端辅助函数。",
+      "functions": [
+        {
+          "name": "get_fixture_code",
+          "params": [
+            {
+              "name": "fixture_number",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "str",
+          "doc": "按治具识别编号查询治具码与完整治具信息。"
+        }
+      ],
+      "classes": [],
+      "dtos": []
+    },
+    {
       "name": "mes_test_report",
       "python_module": "modules.mes_test_report",
       "namespace": "Py.Mes_test_report",
-      "source_hash": "406e9b19068cc64d85698ed3caec971cb2b6f5a53ac543334dc9a0c77a3c2f82",
+      "source_hash": "1cf37720d71dd44708ab60e78393ecaf869372d568432b8be3e7243f55e9001d",
       "doc": "MES 测试报告解析函数",
       "functions": [
         {
@@ -1028,6 +1053,87 @@
           ],
           "return_annotation": "list[bool]",
           "doc": "按路径读取单个布尔数组变量。"
+        }
+      ],
+      "classes": [],
+      "dtos": []
+    },
+    {
+      "name": "mes_workpiece",
+      "python_module": "modules.mes_workpiece",
+      "namespace": "Py.Mes_workpiece",
+      "source_hash": "7da6410495e44bac994b7eb8c837021e32ac9736c2c8980c0d237ae88c24bfa6",
+      "doc": "MES 工件设备端 API 客户端辅助函数。",
+      "functions": [
+        {
+          "name": "inbound_workpiece",
+          "params": [
+            {
+              "name": "barcodes",
+              "annotation": "list[str]",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "traycode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "devicecode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "componentcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "processcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "stepon",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": true,
+              "default": "/"
+            }
+          ],
+          "return_annotation": "str",
+          "doc": "建立工件当前在制记录并返回入站后的工件上下文。"
+        },
+        {
+          "name": "get_workpiece_context",
+          "params": [
+            {
+              "name": "barcode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": true,
+              "default": "/"
+            },
+            {
+              "name": "traycode",
+              "annotation": "str",
+              "direction": "in",
+              "has_default": true,
+              "default": "/"
+            }
+          ],
+          "return_annotation": "str",
+          "doc": "按条码或载具查询当前在制工件上下文。"
         }
       ],
       "classes": [],

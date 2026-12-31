@@ -65,7 +65,7 @@ def test_build_project_generates_namespaced_runtime_functions_and_classes(tmp_pa
     assert (python_dir / "modules" / "clac.py").is_file()
     meta = json.loads((python_dir / "meta.json").read_text(encoding="utf-8"))
     assert meta["project"] == "sample"
-    assert [module["namespace"] for module in meta["modules"]] == ["Py.Clac", "Py.Sample"]
+    assert [module["namespace"] for module in meta["modules"]] == ["Py", "Py"]
 
     runtime = (csharp_dir / "Runtime.cs").read_text(encoding="utf-8")
     assert "namespace ModulePlatform.PyfRpc" in runtime
@@ -73,29 +73,28 @@ def test_build_project_generates_namespaced_runtime_functions_and_classes(tmp_pa
     assert "public static void Configure(" in runtime
     assert "CreateInstance(string moduleName, string className, JsonObject initParams)" in runtime
 
-    sample_functions = (csharp_dir / "sample" / "Functions.cs").read_text(encoding="utf-8")
-    assert "namespace Py.Sample" in sample_functions
-    assert "public static class Sample_Functions" in sample_functions
+    sample_functions = (csharp_dir / "Sample.cs").read_text(encoding="utf-8")
+    assert "namespace Py" in sample_functions
+    assert "public static class Sample" in sample_functions
     assert "public static int add(int a, int b)" in sample_functions
     assert "modules.sample.add" in sample_functions
     assert "_pyf" not in sample_functions
 
-    point = (csharp_dir / "sample" / "Point.cs").read_text(encoding="utf-8")
-    assert "namespace Py.Sample" in point
+    point = sample_functions
     assert "public sealed class Point" in point
     assert '[JsonPropertyName("x")]' in point
     assert "public int X { get; set; }" in point
 
-    state = (csharp_dir / "sample" / "State.cs").read_text(encoding="utf-8")
+    state = sample_functions
     assert "public sealed class State : IDisposable" in state
     assert 'CreateInstance("modules.sample", "State", initParams)' in state
     assert "public bool update(ref int value, out string label)" in state
     assert 'InvokeWithOutputs("modules.sample.State.update"' in state
     assert "instanceId: _instanceId" in state
 
-    clac_functions = (csharp_dir / "clac" / "Functions.cs").read_text(encoding="utf-8")
-    assert "namespace Py.Clac" in clac_functions
-    assert "public static class Clac_Functions" in clac_functions
+    clac_functions = (csharp_dir / "Clac.cs").read_text(encoding="utf-8")
+    assert "namespace Py" in clac_functions
+    assert "public static class Clac" in clac_functions
     assert "modules.clac.add" in clac_functions
 
 
@@ -115,10 +114,10 @@ def test_build_project_capitalizes_only_the_first_character(tmp_path):
 
     _, csharp_dir = _build(tmp_path, generation_dir)
 
-    functions = (csharp_dir / "device_api" / "Functions.cs").read_text(encoding="utf-8")
-    assert "namespace Py.Device_api" in functions
-    assert "public static Order_item get_item(int value)" in functions
-    assert (csharp_dir / "device_api" / "Order_item.cs").is_file()
+    functions = (csharp_dir / "DeviceApi.cs").read_text(encoding="utf-8")
+    assert "namespace Py" in functions
+    assert "public static OrderItem get_item(int value)" in functions
+    assert "public sealed class OrderItem" in functions
 
 
 def test_build_project_respects_module_all_and_skips_private_names(tmp_path):
@@ -146,7 +145,7 @@ def test_build_project_respects_module_all_and_skips_private_names(tmp_path):
     classes = [cls["name"] for cls in meta["modules"][0]["classes"]]
     assert functions == ["exported"]
     assert classes == ["Point"]
-    assert not (csharp_dir / "orders" / "Hidden.cs").exists()
+    assert "Hidden" not in (csharp_dir / "Orders.cs").read_text(encoding="utf-8")
 
 
 def test_build_project_rejects_duplicate_module_file_names(tmp_path):
@@ -216,7 +215,7 @@ def test_build_project_maps_ref_out_and_dto_arrays(tmp_path):
     )
 
     _, csharp_dir = _build(tmp_path, generation_dir)
-    functions = (csharp_dir / "refs" / "Functions.cs").read_text(encoding="utf-8")
+    functions = (csharp_dir / "Refs.cs").read_text(encoding="utf-8")
     assert "public static DateTime mutate(ref Point point, out int[] values)" in functions
     assert 'InvokeWithOutputs("modules.refs.mutate"' in functions
     assert 'GetOutput<Point>("point")' in functions
@@ -245,7 +244,7 @@ def test_generator_cli_builds_target(tmp_path):
         )
         == 0
     )
-    functions = (output_root / "generated" / "csharp" / "sample" / "Functions.cs").read_text(encoding="utf-8")
+    functions = (output_root / "generated" / "csharp" / "Sample.cs").read_text(encoding="utf-8")
     assert "public static int add(int a, int b)" in functions
 
 
@@ -254,13 +253,12 @@ def test_build_project_rejects_csharp_name_conflicts(tmp_path):
         tmp_path,
         {
             "modules/sample.py": (
-                "class Sample_Functions:\n"
-                "    def __init__(self, value: int) -> None:\n"
-                "        self.value: int = value\n"
+                "def Sample() -> None:\n"
+                "    pass\n"
             )
         },
     )
-    with pytest.raises(ValueError, match="conflicts with the generated Sample_Functions class"):
+    with pytest.raises(ValueError, match="conflicts with the generated Sample class"):
         _build(tmp_path, generation_dir)
 
 
@@ -327,7 +325,7 @@ def test_all_empty_marks_helper_module_and_is_copied_without_namespace(tmp_path)
     meta = json.loads((python_dir / "meta.json").read_text(encoding="utf-8"))
     assert [module["name"] for module in meta["modules"]] == ["service"]
     assert (python_dir / "modules" / "mes_contstant.py").is_file()
-    assert not (csharp_dir / "mes_contstant").exists()
+    assert not (csharp_dir / "MesContstant.cs").exists()
     server = (python_dir / "sample_rpc_server.py").read_text(encoding="utf-8")
     assert "import modules.service as __rpc_module_0" in server
     assert "import modules.mes_contstant" not in server
@@ -348,7 +346,7 @@ def test_module_docstring_becomes_functions_class_summary(tmp_path):
     python_dir, csharp_dir = _build(tmp_path, generation_dir, ["modules/*.py"])
     meta = json.loads((python_dir / "meta.json").read_text(encoding="utf-8"))
     assert meta["modules"][0]["doc"] == "MES设备api"
-    functions = (csharp_dir / "service" / "Functions.cs").read_text(encoding="utf-8")
+    functions = (csharp_dir / "Service.cs").read_text(encoding="utf-8")
     assert "    /// <summary>MES设备api</summary>" in functions
     assert "/// ///" not in functions
     assert "Provides access to the Python functions in this module." not in functions
@@ -368,7 +366,7 @@ def test_build_project_initializes_reference_dto_properties(tmp_path):
     )
 
     _, csharp_dir = _build(tmp_path, generation_dir)
-    item = (csharp_dir / "sample" / "Item.cs").read_text(encoding="utf-8")
+    item = (csharp_dir / "Sample.cs").read_text(encoding="utf-8")
 
     assert '[JsonPropertyName("name")]' in item
     assert "public string Name { get; set; } = null!;" in item

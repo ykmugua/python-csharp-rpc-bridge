@@ -57,7 +57,7 @@ A named entry in `build.json`'s `projectList` that owns `useModuleFilesList`, `o
 _Avoid_: source file, build target
 
 **RPC module**:
-A Python source file matched by a **Build project**'s `useModuleFilesList` patterns. Each RPC module maps to one C# namespace `Py.<FirstUpperFileName>` and can expose functions, DTOs, and stateful classes.
+A Python source file matched by a **Build project**'s `useModuleFilesList` patterns. Each RPC module maps to one generated wrapper class in the shared `Py` namespace and can expose functions, DTOs, and stateful classes.
 _Avoid_: entry file, helper package
 
 **Build orchestrator**:
@@ -65,7 +65,7 @@ The Python module `python_csharp_rpc_bridge.build.cli` that performs the interac
 _Avoid_: generator, batch logic
 
 **Build generator**:
-The low-level Python module `python_csharp_rpc_bridge.build.generator` that scans all **RPC modules** in one **Build project** and writes metadata, one Python RPC server, local dependency copies, the generated **Runtime**, and C# namespaces; it can also invoke Nuitka when packaging is requested.
+The low-level Python module `python_csharp_rpc_bridge.build.generator` that scans all **RPC modules** in one **Build project** and writes metadata, one Python RPC server, local dependency copies, the generated **Runtime**, and C# wrapper classes; it can also invoke Nuitka when packaging is requested.
 _Avoid_: build orchestrator, batch script
 
 **Build output root**:
@@ -80,24 +80,24 @@ _Avoid_: git snapshot, commit, version history
 The checked-in build configuration, source module package, generated outputs, and calling examples used to demonstrate the scan-and-generate workflow.
 _Avoid_: sample module, demo project
 
-**Module namespace**:
-The C# namespace generated for one **RPC module**, formed as `Py.<FirstUpperFileName>`; for example, `device_api.py` maps to `Py.Device_api`. Only the first character is uppercased.
-_Avoid_: wrapper namespace, package namespace
+**Shared namespace**:
+The single C# namespace `Py` used by all generated **Wrapper classes** of one build.
+_Avoid_: module namespace, package namespace
 
 **Module docstring**:
-The string literal at the top of a Python module that documents the module's purpose; it becomes the XML `<summary>` of the generated **Functions facade**.
+The string literal at the top of a Python module that documents the module's purpose; it becomes the XML `<summary>` of the generated **Wrapper class**.
 _Avoid_: namespace comment
 
 **Function docstring**:
 The string literal immediately below a Python function definition that documents the function's purpose.
 _Avoid_: signature
 
-**Functions facade**:
-The generated `<FirstUpperFileName>_Functions` static class inside a **Module namespace** that exposes the **RPC module**'s Python functions as static C# methods with the same names; for example `sample.py` exposes `Sample_Functions`. Its XML `<summary>` comes from the Python **Module docstring** when present, otherwise a default description; namespace declarations do not carry XML comments.
-_Avoid_: function wrapper, proxy class
+**Wrapper class**:
+The generated PascalCase, underscore-free static class for one **RPC module** in the shared `Py` namespace; for example `mes_fixture.py` generates `MesFixture`. Its public static methods are the module's Python functions, and its DTOs and stateful classes are nested `public sealed` types. Its XML `<summary>` comes from the Python **Module docstring** when present, otherwise a default description.
+_Avoid_: Functions facade, function wrapper
 
 **Helper module**:
-A Python file matched by `useModuleFilesList` that declares `__all__ = []`. It is copied beside the generated backend for imports but does not produce an RPC namespace or trigger RPC module-level validation.
+A Python file matched by `useModuleFilesList` that declares `__all__ = []`. It is copied beside the generated backend for imports but does not produce a C# wrapper class or trigger RPC module-level validation.
 _Avoid_: RPC module, constant namespace
 
 **Metadata reload signal**:
@@ -109,11 +109,11 @@ A self-contained onefile executable produced by `pack` with Nuitka/Zig. Generate
 _Avoid_: dynamic import backend, Python-script backend
 
 **Runtime engine namespace**:
-The dedicated C# namespace `ModulePlatform.PyfRpc` containing the generated `Runtime` entry point and low-level RPC client, transport, protocol, and logging classes. It is separate from **Module namespace** business APIs.
+The dedicated C# namespace `ModulePlatform.PyfRpc` containing the generated `Runtime` entry point and low-level RPC client, transport, protocol, and logging classes. It is separate from the shared `Py` business API namespace.
 _Avoid_: business namespace, generated namespace
 
 **Local dependency package**:
-A Python package under a **generation example** whose modules a matched **RPC module** imports; the generator copies it beside the generated backend without exposing it as a C# namespace unless it is also matched by `useModuleFilesList`.
+A Python package under a **generation example** whose modules a matched **RPC module** imports; the generator copies it beside the generated backend without exposing it as a C# wrapper class unless it is also matched by `useModuleFilesList`.
 _Avoid_: helper folder, shared library, model package
 
 **Calling example**:

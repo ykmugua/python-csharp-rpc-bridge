@@ -4,11 +4,12 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
-namespace Py.Mes_variables
+namespace Py
 {
     /// <summary>MES开放性变量相关函数</summary>
-    public static class Mes_variables_Functions
+    public static class MesVariables
     {
         /// <summary>
         /// 按路径设置单个整数变量；业务失败返回 False。
@@ -229,5 +230,7 @@ namespace Py.Mes_variables
             data = __rpc_output_1;
             return __rpc_return;
         }
+
+
     }
 }

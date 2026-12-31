@@ -126,15 +126,15 @@ uv run --locked python -m pytest -q
 ```text
 examples/generation/modules/
 ├── __init__.py
-├── sample.py      → namespace Py.Sample
-└── clac.py        → namespace Py.Clac
+├── sample.py      → MesSample.cs（namespace Py）
+└── clac.py        → MesClac.cs（namespace Py）
 ```
 
 命名规则：
 
-- 每个模块的 C# 命名空间为 `Py.<首字符大写的文件名>`。例如 `device_api.py` → `Py.Device_api`，只转换第一个字符，其余字符和下划线保持原样。
-- 每个模块内的函数统一生成到 `<首字符大写文件名>_Functions` 静态类中，例如 `sample.py` 生成 `Sample_Functions`；方法名保持 Python 原名，不追加 `_pyf` 后缀。模块顶部 docstring 会作为该 `Functions` 类的 XML `<summary>`；没有模块 docstring 时使用默认说明。C# namespace 本身不附加 XML 注释。
-- DTO 和有状态类直接放在对应模块命名空间下，类名首字符自动大写。
+- 每个模块生成一个独立 C# 文件，wrapper class 名称为文件名的 PascalCase 去下划线形式（例如 `mes_fixture.py` → `MesFixture.cs`、`device_api.py` → `DeviceApi.cs`），所有生成模块共用 namespace `Py`。
+- 函数生成到 wrapper class 的 `public static` 方法中，方法名保持 Python 原名，不追加 `_pyf` 后缀。模块顶部 docstring 会作为 wrapper class 的 XML `<summary>`；没有模块 docstring 时使用默认说明。C# namespace 本身不附加 XML 注释。
+- DTO 和有状态类是 wrapper class 的嵌套 `public sealed` 类型，类名同样使用 PascalCase 去下划线；不再生成顶层 DTO 类或 `<模块名>_Functions` 类，也不保留兼容别名。
 - 有状态类的实例方法也保持 Python 原名，例如 `Device.update` 生成 C# `update`。
 - 运行引擎类统一放在 `ModulePlatform.PyfRpc`，生成的项目运行入口固定为 `Runtime`。脚本后端检测到输出目录 `meta.json` 内容变化后，会在下一次 RPC 调用前自动 `Runtime.Restart()`；已有有状态类实例会失效。打包后端（`demo_rpc.exe`）不启用热重载，仍需重启宿主程序。
 
@@ -143,7 +143,7 @@ examples/generation/modules/
 - 模块有 `__all__` 时，只扫描其中的顶层函数和类；`__all__` 中的名称必须是当前模块的顶层函数或类；导出函数若使用模块内 DTO，该 DTO 也必须出现在 `__all__` 中。显式 `__all__ = []` 表示辅助模块：不生成 RPC 命名空间，也不执行 RPC 模块顶层规则检查，但会复制到后端供其他模块导入。
 - 没有 `__all__` 时，导出所有公开的顶层函数和类，跳过 `_` 开头的名称。
 - `__init__.py` 是包标记，不作为 RPC 模块；`_` 开头的目录和文件不作为 RPC 模块，但仍会作为依赖复制到生成后端供 Python 导入。
-- 同一个项目内不同目录的模块文件名必须唯一，否则命名空间会冲突。
+- 同一个项目内不同目录的模块文件名必须唯一，否则生成的 wrapper class 会冲突。
 - 模块内可以使用 `Ref[T]` / `Out[T]` 参数，也可以定义 DTO 和有状态类；DTO 类型目前按模块解析，跨模块 DTO 引用暂不支持。
 - 首版支持实例方法和 `__init__`，不支持 `@staticmethod`、`@classmethod`；有状态类构造参数仍只支持标量类型和 `datetime`。
 
@@ -171,8 +171,8 @@ examples/generation/
         │       └── clac.py
         └── csharp/
             ├── Runtime.cs
-            ├── sample/Functions.cs
-            └── clac/Functions.cs
+            ├── Sample.cs
+            └── Clac.cs
 
 <outputPath>/                   sample.dll、sample_rpc_server.py、modules/ 及运行依赖
 ```
@@ -181,7 +181,7 @@ examples/generation/
 
 ## C# 调用
 
-当前 `demo` 项目包含 `Py.Mes_api`、`Py.Mes_variables` 和 `Py.Sample`：
+当前 demo 项目的模块分别生成 `Py.MesFixture`、`Py.MesWorkpiece` 等 wrapper class：
 
 ```csharp
 using System;
@@ -191,10 +191,10 @@ Runtime.Start();
 try
 {
     double a = 0;
-    Py.Sample.Sample_Functions.random_num_out(ref a);
+    Py.Sample.random_num_out(ref a);
     Console.WriteLine(a);
-    Console.WriteLine(Py.Sample.Sample_Functions.random_num());
-    Console.WriteLine(Py.Mes_variables.Mes_variables_Functions.get_variables("c.a"));
+    Console.WriteLine(Py.Sample.random_num());
+    Console.WriteLine(Py.MesVariables.get_variables("c.a"));
 }
 finally
 {

@@ -14,7 +14,7 @@ def upper_first(name: str) -> str:
 
 
 def module_namespace(file_stem: str) -> str:
-    return f"Py.{upper_first(file_stem)}"
+    return "Py"
 
 
 def _check_package_chain(generation_dir: Path, directory: Path) -> None:
@@ -49,7 +49,6 @@ def discover_module_files(generation_dir: Path, module_files: list[str]) -> list
     discovered: list[dict] = []
     seen_files: set[Path] = set()
     seen_stems: dict[str, Path] = {}
-    seen_namespaces: dict[str, Path] = {}
 
     for pattern in module_files:
         try:
@@ -83,19 +82,11 @@ def discover_module_files(generation_dir: Path, module_files: list[str]) -> list
                     f"{previous} and {resolved} both use {stem!r}"
                 )
             seen_stems[stem.casefold()] = resolved
-            namespace = module_namespace(stem)
-            previous_namespace = seen_namespaces.get(namespace.casefold())
-            if previous_namespace is not None:
-                raise ValueError(
-                    f"[RPC-SCAN-PROJECT] Generated namespace collision: "
-                    f"{previous_namespace} and {resolved} both map to {namespace!r}"
-                )
-            seen_namespaces[namespace.casefold()] = resolved
             discovered.append(
                 {
                     "name": stem,
                     "python_module": ".".join(relative.with_suffix("").parts),
-                    "namespace": namespace,
+                    "namespace": module_namespace(stem),
                     "source_file": resolved,
                     "relative_path": relative,
                 }

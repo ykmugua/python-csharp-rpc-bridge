@@ -138,7 +138,7 @@ DTO 限制：
 
 ## 7. 推荐结构
 
-文件：`examples/generation/modules/device_api.py`，对应 C# 命名空间 `Py.Device_api`。
+文件：`examples/generation/modules/device_api.py`，对应 C# wrapper class `Py.DeviceApi`。
 
 ```python
 """Short description of this business module."""

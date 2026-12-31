@@ -4,11 +4,12 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
-namespace Py.Mes_workpiece
+namespace Py
 {
     /// <summary>MES 工件设备端 API RPC 客户端。</summary>
-    public static class Mes_workpiece_Functions
+    public static class MesWorkpiece
     {
         /// <summary>
         /// 建立工件当前在制记录；业务失败返回 False。
@@ -36,6 +37,30 @@ namespace Py.Mes_workpiece
             message = __rpc_output_0;
             data = __rpc_output_1;
             return __rpc_return;
+        }
+
+        /// <summary>Represents the by-value Python DTO WorkpieceContext.</summary>
+        public sealed class WorkpieceContext
+        {
+            /// <summary>Gets or sets the Python field traycode.</summary>
+            [JsonPropertyName("traycode")]
+            public string Traycode { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field componentcode.</summary>
+            [JsonPropertyName("componentcode")]
+            public string Componentcode { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field processcode.</summary>
+            [JsonPropertyName("processcode")]
+            public string Processcode { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field stepon.</summary>
+            [JsonPropertyName("stepon")]
+            public string Stepon { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field barcodes.</summary>
+            [JsonPropertyName("barcodes")]
+            public string[] Barcodes { get; set; } = null!;
         }
     }
 }

@@ -4,11 +4,12 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
-namespace Py.Sample
+namespace Py
 {
     /// <summary>示例函数</summary>
-    public static class Sample_Functions
+    public static class Sample
     {
         /// <summary>
         /// Calls the corresponding Python business function.
@@ -33,5 +34,7 @@ namespace Py.Sample
             data = __rpc_output_0;
             return __rpc_return;
         }
+
+
     }
 }

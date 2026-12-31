@@ -4,11 +4,12 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
-namespace Py.Mes_dashboard
+namespace Py
 {
     /// <summary>MES设备面板相关函数</summary>
-    public static class Mes_dashboard_Functions
+    public static class MesDashboard
     {
         /// <summary>
         /// 发送心跳并返回工位状态；业务失败返回 False。
@@ -70,6 +71,38 @@ namespace Py.Mes_dashboard
             var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_dashboard.send_test_group_end");
             message = __rpc_output_0;
             return __rpc_return;
+        }
+
+        /// <summary>Represents the by-value Python DTO StationHeartbeat.</summary>
+        public sealed class StationHeartbeat
+        {
+            /// <summary>Gets or sets the Python field device_id.</summary>
+            [JsonPropertyName("device_id")]
+            public string Device_id { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field station_no.</summary>
+            [JsonPropertyName("station_no")]
+            public int Station_no { get; set; }
+
+            /// <summary>Gets or sets the Python field enabled.</summary>
+            [JsonPropertyName("enabled")]
+            public bool Enabled { get; set; }
+
+            /// <summary>Gets or sets the Python field online.</summary>
+            [JsonPropertyName("online")]
+            public bool Online { get; set; }
+
+            /// <summary>Gets or sets the Python field status.</summary>
+            [JsonPropertyName("status")]
+            public string Status { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field heartbeat_timeout_seconds.</summary>
+            [JsonPropertyName("heartbeat_timeout_seconds")]
+            public int Heartbeat_timeout_seconds { get; set; }
+
+            /// <summary>Gets or sets the Python field last_seen_at.</summary>
+            [JsonPropertyName("last_seen_at")]
+            public string Last_seen_at { get; set; } = null!;
         }
     }
 }

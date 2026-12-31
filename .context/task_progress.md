@@ -151,3 +151,11 @@
 - `RuntimeLogWriter` 记录当前会话本地日期，`WriteLine` 写入前按日志时间戳判断本地日期；跨过午夜时在 `logs/runtime/<次日日期>/` 下创建新的 `runtime_<project>_<HH_mm_ss>.log` 继续写入，同一天复用当前会话文件。
 - `BeginSession()` 仍按每次启动创建会话文件；同步更新 README、需求说明、项目介绍、AI 规范、GLOSSARY 与 ADR 0004。
 - 验证：桥接库 `ModulePlatform.csproj -c Release` 0 warnings / 0 errors；临时 C# 验证程序确认 23:59:59 与次日 00:00:01 分落两个日期目录且同日后续日志追加到次日文件（验证程序已删除）。
+
+## 2026-12-31 C# wrapper class 重构（task_2e96ce83eec4）
+- C# 生成器改为每个 Python 模块生成一个独立 wrapper class 文件（如 `mes_fixture.py` → `MesFixture.cs`），共用 namespace `Py`；DTO 与有状态类为嵌套 `public sealed` 类型，函数为 wrapper class 的 `public static` 方法，不再生成 `<模块>_Functions` 或顶层 DTO/代理类。
+- `discovery.module_namespace` 固定返回 `Py`，并移除逐模块 namespace 冲突检查（模块文件名唯一性已覆盖 wrapper class 冲突）。
+- 校验规则覆盖：函数方法名与 wrapper class/嵌套类型冲突；嵌套类内部成员冲突规则保留。
+- 文档同步：README、GLOSSARY、docs/项目介绍、需求说明、AI 规范；未新增 ADR。示例 `examples/csharp/Program.cs` 改用新 API（`Py.MesTestReport.upload_test_report(out string, request)`）。
+- 验证：`uv run pytest tests` 120 passed，`examples/tests` 93 passed；demo refresh 与 compile（输出根 2 = D:\WoLei\TestSys\workspace\personal）均成功，dotnet 0 warnings / 0 errors；SampleExample 编译 0 warnings / 0 errors。
+- **关联**：[task_2e96ce83eec4]

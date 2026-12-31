@@ -4,11 +4,12 @@ using System;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
-namespace Py.Mes_test_report
+namespace Py
 {
     /// <summary>MES 测试报告解析函数</summary>
-    public static class Mes_test_report_Functions
+    public static class MesTestReport
     {
         /// <summary>
         /// 设置测试报告的产品、设备、治具和程序信息。
@@ -38,6 +39,66 @@ namespace Py.Mes_test_report
             var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_test_report.upload_test_report");
             message = __rpc_output_0;
             return __rpc_return;
+        }
+
+        /// <summary>Represents the by-value Python DTO TestReportUploadRequest.</summary>
+        public sealed class TestReportUploadRequest
+        {
+            /// <summary>Gets or sets the Python field barcode.</summary>
+            [JsonPropertyName("barcode")]
+            public string Barcode { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field componentcode.</summary>
+            [JsonPropertyName("componentcode")]
+            public string Componentcode { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field devicecode.</summary>
+            [JsonPropertyName("devicecode")]
+            public string Devicecode { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field stationunit.</summary>
+            [JsonPropertyName("stationunit")]
+            public string Stationunit { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field fixturecode.</summary>
+            [JsonPropertyName("fixturecode")]
+            public string Fixturecode { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field fixtureunit.</summary>
+            [JsonPropertyName("fixtureunit")]
+            public string Fixtureunit { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field programcode.</summary>
+            [JsonPropertyName("programcode")]
+            public string Programcode { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field programversion.</summary>
+            [JsonPropertyName("programversion")]
+            public string Programversion { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field programplanname.</summary>
+            [JsonPropertyName("programplanname")]
+            public string Programplanname { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field testexecutetime.</summary>
+            [JsonPropertyName("testexecutetime")]
+            public string Testexecutetime { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field testlongtime.</summary>
+            [JsonPropertyName("testlongtime")]
+            public string Testlongtime { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field result.</summary>
+            [JsonPropertyName("result")]
+            public int Result { get; set; }
+
+            /// <summary>Gets or sets the Python field details.</summary>
+            [JsonPropertyName("details")]
+            public string Details { get; set; } = null!;
+
+            /// <summary>Gets or sets the Python field isfinalreport.</summary>
+            [JsonPropertyName("isfinalreport")]
+            public int Isfinalreport { get; set; }
         }
     }
 }

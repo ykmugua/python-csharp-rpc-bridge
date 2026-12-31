@@ -186,7 +186,7 @@
       "name": "mes_fixture",
       "python_module": "modules.mes_fixture",
       "namespace": "Py.Mes_fixture",
-      "source_hash": "16f94c2ff42319ddc60f1731a0d40da7b7122c06c76aa9944f8e54675dbff6eb",
+      "source_hash": "5c7b439ca6e333ff4b12b6f552980986eeeed1b34414f41b4cf0f8c95f5ec8ac",
       "doc": "MES 治具设备端 API RPC 客户端。",
       "functions": [
         {
@@ -216,6 +216,27 @@
           ],
           "return_annotation": "bool",
           "doc": "按治具识别编号查询治具信息；业务失败返回 False。"
+        },
+        {
+          "name": "get_state_by_index",
+          "params": [
+            {
+              "name": "data",
+              "annotation": "FixtureInfo",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "index",
+              "annotation": "int",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "FixtureUnitState",
+          "doc": "获取载具信息中的，指定索引单元信息"
         }
       ],
       "classes": [
@@ -545,7 +566,7 @@
       "name": "mes_test_report",
       "python_module": "modules.mes_test_report",
       "namespace": "Py.Mes_test_report",
-      "source_hash": "1cf37720d71dd44708ab60e78393ecaf869372d568432b8be3e7243f55e9001d",
+      "source_hash": "43fda4c48b4c2a52e60ff11b256f9419ba4f4a3b6f602e94b209c1cff48a7abb",
       "doc": "MES 测试报告解析函数",
       "functions": [
         {

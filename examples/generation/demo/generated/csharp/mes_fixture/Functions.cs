@@ -23,5 +23,11 @@ namespace Py.Mes_fixture
             message = __rpc_output_1;
             return __rpc_return;
         }
+
+        /// <summary>
+        /// 获取载具信息中的，指定索引单元信息
+        /// </summary>
+        public static FixtureUnitState get_state_by_index(FixtureInfo data, int index) =>
+            ModulePlatform.PyfRpc.Runtime.Client.Invoke<FixtureUnitState>("modules.mes_fixture.get_state_by_index", new JsonObject { ["data"] = JsonSerializer.SerializeToNode(data), ["index"] = JsonValue.Create(index) });
     }
 }

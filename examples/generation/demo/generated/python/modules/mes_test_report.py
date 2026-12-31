@@ -402,8 +402,6 @@ def _build_upload_payload(request: TestReportUploadRequest) -> dict:
 
 def upload_test_report(request: TestReportUploadRequest) -> bool:
     """上传 MES 测试报告；业务失败返回 False，协议异常抛出异常。"""
-    # request_fields = None if request is None else request.__dict__
-    # # log_info("MES 测试报告上传请求", request=request_fields)
     if request is None:
         raise ValueError("request must not be null")
     payload = _build_upload_payload(request)

@@ -1,5 +1,7 @@
 """MES 治具设备端 API RPC 客户端。"""
 
+from os import name
+
 from python_csharp_rpc_bridge import Out
 
 from modules.mes_contstant import request_envelope
@@ -130,4 +132,17 @@ def get_fixture_code(
     return True
 
 
-__all__ = ["FixtureInfo", "FixtureUnitState", "get_fixture_code"]
+def get_state_by_index(data: FixtureInfo, index: int) -> FixtureUnitState:
+    """获取载具信息中的，指定索引单元信息"""
+    if data is None:
+        raise ValueError("original data is null")
+    states = data.testunit_states
+    if index < 0 or index >= len(states):
+        raise IndexError(f"index:{index} out of range, list length:{len(states)}")
+    state = states[index]
+    if state is None:
+        raise ValueError(f"index:{index} value is null")
+    return state
+
+
+__all__ = ["FixtureInfo", "FixtureUnitState", "get_fixture_code", "get_state_by_index"]

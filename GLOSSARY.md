@@ -17,8 +17,8 @@ A JSON document passed across the RPC boundary as the contents of a Python `str`
 _Avoid_: DTO, JSON object payload, JsonObject
 
 **Business result**:
-A MES client function outcome expressed by a `bool` return value, with an out DTO and `message` filled from the MES response envelope. A business failure returns `false` and does not raise.
-_Avoid_: business success flag, envelope result
+The MES API result convention in which every public client function returns `bool`, places `message: Out[str]` before `data: Out[...]` and business arguments, fills both from the MES response envelope, returns `false` for a business failure, and fills `data` with an empty default.
+_Avoid_: business success flag, envelope result, return-only result
 
 **Protocol exception**:
 A transport failure, HTTP 4xx/5xx response, invalid MES response envelope, or invalid success-data shape that propagates as an exception because no valid business result can be interpreted.

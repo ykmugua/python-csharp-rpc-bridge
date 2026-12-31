@@ -11,117 +11,223 @@ namespace Py.Mes_variables
     public static class Mes_variables_Functions
     {
         /// <summary>
-        /// 按路径查询变量；路径为空时查询完整开放变量。返回完整响应信封 JSON。
+        /// 按路径设置单个整数变量；业务失败返回 False。
         /// </summary>
-        public static string get_variables(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string>("modules.mes_variables.get_variables", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+        public static bool set_int_value(out string message, int value, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.set_int_value", new JsonObject { ["value"] = JsonValue.Create(value), ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.set_int_value");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按原始 JSON 请求体批量设置或删除变量。
+        /// 按路径设置单个浮点变量；业务失败返回 False。
         /// </summary>
-        public static string update_variables(string payload_json) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string>("modules.mes_variables.update_variables", new JsonObject { ["payload_json"] = JsonValue.Create(payload_json) });
+        public static bool set_float_value(out string message, double value, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.set_float_value", new JsonObject { ["value"] = JsonValue.Create(value), ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.set_float_value");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径设置单个整数变量。
+        /// 按路径设置单个字符串变量；业务失败返回 False。
         /// </summary>
-        public static bool set_int_value(string variable_path, int value) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.set_int_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path), ["value"] = JsonValue.Create(value) });
+        public static bool set_str_value(out string message, string value, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.set_str_value", new JsonObject { ["value"] = JsonValue.Create(value), ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.set_str_value");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径设置单个浮点变量。
+        /// 按路径设置单个布尔变量；业务失败返回 False。
         /// </summary>
-        public static bool set_float_value(string variable_path, double value) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.set_float_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path), ["value"] = JsonValue.Create(value) });
+        public static bool set_bool_value(out string message, bool value, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.set_bool_value", new JsonObject { ["value"] = JsonValue.Create(value), ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.set_bool_value");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径设置单个字符串变量。
+        /// 按路径设置单个整数数组变量；业务失败返回 False。
         /// </summary>
-        public static bool set_str_value(string variable_path, string value) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.set_str_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path), ["value"] = JsonValue.Create(value) });
+        public static bool set_int_arr(out string message, int[] values, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.set_int_arr", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values), ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.set_int_arr");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径设置单个布尔变量。
+        /// 按路径设置单个浮点数组变量；业务失败返回 False。
         /// </summary>
-        public static bool set_bool_value(string variable_path, bool value) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.set_bool_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path), ["value"] = JsonValue.Create(value) });
+        public static bool set_float_arr(out string message, double[] values, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.set_float_arr", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values), ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.set_float_arr");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径设置单个整数数组变量。
+        /// 按路径设置单个字符串数组变量；业务失败返回 False。
         /// </summary>
-        public static bool set_int_arr(string variable_path, int[] values) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.set_int_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path), ["values"] = JsonSerializer.SerializeToNode(values) });
+        public static bool set_str_arr(out string message, string[] values, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.set_str_arr", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values), ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.set_str_arr");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径设置单个浮点数组变量。
+        /// 按路径设置单个布尔数组变量；业务失败返回 False。
         /// </summary>
-        public static bool set_float_arr(string variable_path, double[] values) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.set_float_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path), ["values"] = JsonSerializer.SerializeToNode(values) });
+        public static bool set_bool_arr(out string message, bool[] values, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.set_bool_arr", new JsonObject { ["values"] = JsonSerializer.SerializeToNode(values), ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.set_bool_arr");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径设置单个字符串数组变量。
+        /// 按路径删除单个变量；业务失败返回 False。
         /// </summary>
-        public static bool set_str_arr(string variable_path, string[] values) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.set_str_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path), ["values"] = JsonSerializer.SerializeToNode(values) });
+        public static bool delete_variable(out string message, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.delete_variable", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.delete_variable");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径设置单个布尔数组变量。
+        /// 按路径读取单个整数变量；业务失败返回 False。
         /// </summary>
-        public static bool set_bool_arr(string variable_path, bool[] values) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.set_bool_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path), ["values"] = JsonSerializer.SerializeToNode(values) });
+        public static bool get_int_value(out string message, out int data, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.get_int_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<int>("data");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.get_int_value");
+            message = __rpc_output_0;
+            data = __rpc_output_1;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径删除单个变量。
+        /// 按路径读取单个浮点变量；业务失败返回 False。
         /// </summary>
-        public static bool delete_variable(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.delete_variable", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+        public static bool get_float_value(out string message, out double data, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.get_float_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<double>("data");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.get_float_value");
+            message = __rpc_output_0;
+            data = __rpc_output_1;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径读取单个整数变量。
+        /// 按路径读取单个字符串变量；业务失败返回 False。
         /// </summary>
-        public static int get_int_value(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<int>("modules.mes_variables.get_int_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+        public static bool get_str_value(out string message, out string data, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.get_str_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<string>("data");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.get_str_value");
+            message = __rpc_output_0;
+            data = __rpc_output_1;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径读取单个浮点变量。
+        /// 按路径读取单个布尔变量；业务失败返回 False。
         /// </summary>
-        public static double get_float_value(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<double>("modules.mes_variables.get_float_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+        public static bool get_bool_value(out string message, out bool data, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.get_bool_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<bool>("data");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.get_bool_value");
+            message = __rpc_output_0;
+            data = __rpc_output_1;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径读取单个字符串变量。
+        /// 按路径读取单个整数数组变量；业务失败返回 False。
         /// </summary>
-        public static string get_str_value(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string>("modules.mes_variables.get_str_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+        public static bool get_int_arr(out string message, out int[] data, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.get_int_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<int[]>("data");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.get_int_arr");
+            message = __rpc_output_0;
+            data = __rpc_output_1;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径读取单个布尔变量。
+        /// 按路径读取单个浮点数组变量；业务失败返回 False。
         /// </summary>
-        public static bool get_bool_value(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_variables.get_bool_value", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+        public static bool get_float_arr(out string message, out double[] data, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.get_float_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<double[]>("data");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.get_float_arr");
+            message = __rpc_output_0;
+            data = __rpc_output_1;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径读取单个整数数组变量。
+        /// 按路径读取单个字符串数组变量；业务失败返回 False。
         /// </summary>
-        public static int[] get_int_arr(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<int[]>("modules.mes_variables.get_int_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+        public static bool get_str_arr(out string message, out string[] data, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.get_str_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<string[]>("data");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.get_str_arr");
+            message = __rpc_output_0;
+            data = __rpc_output_1;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按路径读取单个浮点数组变量。
+        /// 按路径读取单个布尔数组变量；业务失败返回 False。
         /// </summary>
-        public static double[] get_float_arr(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<double[]>("modules.mes_variables.get_float_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
-
-        /// <summary>
-        /// 按路径读取单个字符串数组变量。
-        /// </summary>
-        public static string[] get_str_arr(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string[]>("modules.mes_variables.get_str_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
-
-        /// <summary>
-        /// 按路径读取单个布尔数组变量。
-        /// </summary>
-        public static bool[] get_bool_arr(string variable_path) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool[]>("modules.mes_variables.get_bool_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+        public static bool get_bool_arr(out string message, out bool[] data, string variable_path)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_variables.get_bool_arr", new JsonObject { ["variable_path"] = JsonValue.Create(variable_path) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<bool[]>("data");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_variables.get_bool_arr");
+            message = __rpc_output_0;
+            data = __rpc_output_1;
+            return __rpc_return;
+        }
     }
 }

@@ -5,7 +5,7 @@ import requests
 
 from modules import mes_dashboard, mes_variables
 from modules.mes_contstant import REQUESTS_HEADER, REQUESTS_TIMEROUT
-from python_csharp_rpc_bridge.ref_out import Ref
+from python_csharp_rpc_bridge import Out
 
 
 class FakeResponse:
@@ -42,15 +42,36 @@ def install_fake_request(monkeypatch, *responses):
     return calls
 
 
-def test_send_hearbeats_reads_enabled_from_data_and_uses_protocol(monkeypatch):
+def heartbeat_payload():
+    return {
+        "device_id": "D100-1",
+        "station_no": 0,
+        "enabled": False,
+        "online": True,
+        "status": "在线",
+        "heartbeat_timeout_seconds": 90,
+        "last_seen_at": "2026/12/18 10:00:00.000",
+    }
+
+
+def test_send_hearbeats_success_fills_out_dto_and_message(monkeypatch):
     calls = install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(data={"enabled": False, "online": True})),
+        FakeResponse(envelope(data=heartbeat_payload())),
     )
-    is_enable = Ref(True)
+    message = Out()
+    data = Out()
 
-    assert mes_dashboard.send_hearbeats("D100-1", 0, is_enable) is True
-    assert is_enable.value is False
+    assert mes_dashboard.send_hearbeats(message, data, "D100-1", 0) is True
+    assert message.value == "成功"
+    heartbeat = data.value
+    assert heartbeat.device_id == "D100-1"
+    assert heartbeat.station_no == 0
+    assert heartbeat.enabled is False
+    assert heartbeat.online is True
+    assert heartbeat.status == "在线"
+    assert heartbeat.heartbeat_timeout_seconds == 90
+    assert heartbeat.last_seen_at == "2026/12/18 10:00:00.000"
 
     method, url, kwargs = calls[0]
     assert method == "POST"
@@ -60,25 +81,39 @@ def test_send_hearbeats_reads_enabled_from_data_and_uses_protocol(monkeypatch):
     assert kwargs["timeout"] == REQUESTS_TIMEROUT
 
 
-def test_send_hearbeats_business_failure_returns_false(monkeypatch):
+def test_send_hearbeats_business_failure_returns_false_and_empty_data(monkeypatch):
     install_fake_request(
         monkeypatch,
         FakeResponse(envelope(False, "400", "设备未启用", None)),
     )
-    is_enable = Ref(True)
+    message = Out()
+    data = Out()
 
-    assert mes_dashboard.send_hearbeats("D100-1", 0, is_enable) is False
-    assert is_enable.value is False
+    assert mes_dashboard.send_hearbeats(message, data, "D100-1", 0) is False
+    assert message.value == "设备未启用"
+    assert data.value.device_id == ""
+    assert data.value.station_no == 0
+    assert data.value.online is False
 
 
-def test_send_test_start_returns_false_for_business_failure(monkeypatch):
+def test_send_hearbeats_invalid_success_data_raises_protocol_error(monkeypatch):
+    install_fake_request(monkeypatch, FakeResponse(envelope(data=[])))
+    message = Out()
+    data = Out()
+
+    with pytest.raises(RuntimeError, match="response data is not an object"):
+        mes_dashboard.send_hearbeats(message, data, "D100-1", 0)
+
+
+def test_send_test_start_success_message_and_protocol(monkeypatch):
     calls = install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(False, "400", "工位不存在", None)),
+        FakeResponse(envelope(message="测试开始上报成功")),
     )
+    message = Out()
 
-    assert mes_dashboard.send_test_start("D100-1", 0, 0, "SN001") is False
-
+    assert mes_dashboard.send_test_start(message, "D100-1", 0, 0, "SN001") is True
+    assert message.value == "测试开始上报成功"
     method, url, kwargs = calls[0]
     assert method == "POST"
     assert url == "http://127.0.0.1:8000/api/device/test-start"
@@ -90,18 +125,80 @@ def test_send_test_start_returns_false_for_business_failure(monkeypatch):
     }
 
 
+def test_send_test_start_business_failure_returns_false(monkeypatch):
+    install_fake_request(
+        monkeypatch,
+        FakeResponse(envelope(False, "400", "工位不存在", None)),
+    )
+    message = Out()
+
+    assert mes_dashboard.send_test_start(message, "D100-1", 0, 0, "SN001") is False
+    assert message.value == "工位不存在"
+
+
+def test_send_test_group_start_stops_on_first_business_failure(monkeypatch):
+    calls = install_fake_request(
+        monkeypatch,
+        FakeResponse(envelope(False, "400", "测试单元不存在", None)),
+    )
+    message = Out()
+
+    assert (
+        mes_dashboard.send_test_group_start(message, "D100-1", 0, ["SN001", "SN002"])
+        is False
+    )
+    assert message.value == "测试单元不存在"
+    assert len(calls) == 1
+    assert calls[0][2]["json"]["fixtureunit"] == 0
+
+
 def test_send_test_group_start_uses_zero_based_fixture_units(monkeypatch):
     calls = install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(True)),
-        FakeResponse(envelope(False, "400", "测试单元不存在", None)),
+        FakeResponse(envelope(message="第 1 个成功")),
+        FakeResponse(envelope(message="第 2 个成功")),
     )
+    message = Out()
 
     assert (
-        mes_dashboard.send_test_group_start("D100-1", 0, ["SN001", "SN002"])
-        is False
+        mes_dashboard.send_test_group_start(message, "D100-1", 0, ["SN001", "SN002"])
+        is True
     )
     assert [call[2]["json"]["fixtureunit"] for call in calls] == [0, 1]
+    assert message.value == "第 2 个成功"
+
+
+def test_send_test_end_success_and_null_barcode_mapping(monkeypatch):
+    calls = install_fake_request(
+        monkeypatch,
+        FakeResponse(envelope(message="测试结束上报成功")),
+    )
+    message = Out()
+
+    assert mes_dashboard.send_test_end(message, "D100-1", 0, 0, "", 1) is True
+    assert message.value == "测试结束上报成功"
+    assert calls[0][2]["json"]["barcode"] == "/"
+
+
+def test_send_test_group_end_stops_on_first_business_failure(monkeypatch):
+    calls = install_fake_request(
+        monkeypatch,
+        FakeResponse(envelope(False, "409", "条码已在测试中", None)),
+    )
+    message = Out()
+
+    assert (
+        mes_dashboard.send_test_group_end(
+            message,
+            "D100-1",
+            0,
+            ["SN001", "SN002"],
+            [1, 0],
+        )
+        is False
+    )
+    assert message.value == "条码已在测试中"
+    assert len(calls) == 1
 
 
 def test_dashboard_raises_for_http_error_and_invalid_envelope(monkeypatch):
@@ -109,100 +206,137 @@ def test_dashboard_raises_for_http_error_and_invalid_envelope(monkeypatch):
         monkeypatch,
         FakeResponse(envelope(False, "500", "MES 内部错误", None), status_code=500),
     )
+    message = Out()
     with pytest.raises(RuntimeError, match="HTTP 500.*500.*MES 内部错误"):
-        mes_dashboard.send_test_end("D100-1", 0, 0, "SN001", 1)
+        mes_dashboard.send_test_end(message, "D100-1", 0, 0, "SN001", 1)
 
     install_fake_request(
         monkeypatch,
         FakeResponse({"success": True, "code": "200"}),
     )
+    message = Out()
     with pytest.raises(RuntimeError, match="missing data, message"):
-        mes_dashboard.send_test_end("D100-1", 0, 0, "SN001", 1)
+        mes_dashboard.send_test_start(message, "D100-1", 0, 0, "SN001")
 
 
 def test_request_network_failure_raises_runtime_error(monkeypatch):
     install_fake_request(monkeypatch, requests.ConnectionError("connection refused"))
-
+    message = Out()
     with pytest.raises(RuntimeError, match="request failed: connection refused"):
-        mes_dashboard.send_test_start("D100-1", 0, 0, "SN001")
+        mes_dashboard.send_test_start(message, "D100-1", 0, 0, "SN001")
 
 
-def test_get_variables_supports_optional_path_and_returns_full_envelope(monkeypatch):
-    response_payload = envelope(
-        success=False,
-        code="404",
-        message='path "a.b.c" not found',
-        data=None,
-    )
-    calls = install_fake_request(monkeypatch, FakeResponse(response_payload))
+@pytest.mark.parametrize(
+    ("getter", "data", "expected"),
+    [
+        (mes_variables.get_int_value, 42, 42),
+        (mes_variables.get_float_value, 4, 4.0),
+        (mes_variables.get_float_value, 4.2, 4.2),
+        (mes_variables.get_str_value, "hello", "hello"),
+        (mes_variables.get_bool_value, True, True),
+        (mes_variables.get_int_arr, [1, 2], [1, 2]),
+        (mes_variables.get_float_arr, [1, 2.5], [1.0, 2.5]),
+        (mes_variables.get_str_arr, ["a"], ["a"]),
+        (mes_variables.get_bool_arr, [True, False], [True, False]),
+    ],
+)
+def test_typed_variable_getters_success(getter, data, expected):
+    calls = []
 
-    result = json.loads(mes_variables.get_variables())
+    def fake_request(method, url, **kwargs):
+        calls.append((method, url, kwargs))
+        return FakeResponse(envelope(data=data))
 
-    assert result == response_payload
-    assert calls[0][2]["params"] is None
+    import unittest.mock
 
-
-def test_get_variables_sends_requested_path(monkeypatch):
-    calls = install_fake_request(
-        monkeypatch,
-        FakeResponse(envelope(data="hello")),
-    )
-
-    result = json.loads(mes_variables.get_variables("a.b.c"))
-
-    assert result["data"] == "hello"
+    with unittest.mock.patch(
+        "modules.mes_contstant.requests.request", side_effect=fake_request
+    ):
+        message = Out()
+        value = Out()
+        assert getter(message, value, "a.b.c") is True
+        assert message.value == "成功"
+        assert value.value == expected
     assert calls[0][2]["params"] == {"path": "a.b.c"}
 
 
-def test_update_variables_raises_with_business_error(monkeypatch):
-    calls = install_fake_request(
-        monkeypatch,
-        FakeResponse(envelope(False, "400", "参数错误", None)),
-    )
-
-    with pytest.raises(RuntimeError, match="code=400, message=参数错误"):
-        mes_variables.update_variables(
-            json.dumps({"set": {"a.b.c": "world"}}, ensure_ascii=False)
-        )
-
-    method, url, kwargs = calls[0]
-    assert method == "PATCH"
-    assert url == "http://127.0.0.1:8000/api/open-variables/update"
-    assert kwargs["json"] == {"set": {"a.b.c": "world"}}
-
-
-def test_typed_variable_setter_returns_true_on_success(monkeypatch):
-    calls = install_fake_request(
-        monkeypatch,
-        FakeResponse(envelope(data={"a": {"b": {"c": 7}}})),
-    )
-
-    assert mes_variables.set_int_value("a.b.c", 7) is True
-    assert calls[0][2]["json"] == {"set": {"a.b.c": 7}}
-
-
-def test_typed_variable_getter_uses_data_and_checks_success(monkeypatch):
-    install_fake_request(
-        monkeypatch,
-        FakeResponse(envelope(data=42)),
-    )
-    assert mes_variables.get_int_value("a.b.c") == 42
-
+def test_typed_variable_getter_business_failure_returns_false_and_empty_data(monkeypatch):
     install_fake_request(
         monkeypatch,
         FakeResponse(envelope(False, "404", "path not found", None)),
     )
-    with pytest.raises(RuntimeError, match="code=404, message=path not found"):
-        mes_variables.get_int_value("a.b.c")
+    message = Out()
+    value = Out()
 
-def test_test_start_and_end_map_null_barcode_to_missing_value(monkeypatch):
-    calls = install_fake_request(
+    assert mes_variables.get_int_value(message, value, "a.b.c") is False
+    assert message.value == "path not found"
+    assert value.value == 0
+
+
+@pytest.mark.parametrize(
+    ("getter", "data", "pattern"),
+    [
+        (mes_variables.get_int_value, True, "integer"),
+        (mes_variables.get_float_value, True, "number"),
+        (mes_variables.get_str_value, 1, "string"),
+        (mes_variables.get_bool_value, 1, "boolean"),
+        (mes_variables.get_int_arr, [1, True], "integer"),
+        (mes_variables.get_float_arr, [1.0, True], "number"),
+        (mes_variables.get_str_arr, ["a", 1], "string"),
+        (mes_variables.get_bool_arr, [True, 1], "boolean"),
+    ],
+)
+def test_typed_variable_getters_reject_invalid_types(getter, data, pattern, monkeypatch):
+    install_fake_request(monkeypatch, FakeResponse(envelope(data=data)))
+    message = Out()
+    value = Out()
+    with pytest.raises(RuntimeError, match=pattern):
+        getter(message, value, "a.b.c")
+
+
+@pytest.mark.parametrize(
+    ("setter", "value", "payload"),
+    [
+        (mes_variables.set_int_value, 7, {"set": {"a.b.c": 7}}),
+        (mes_variables.set_float_value, 7.5, {"set": {"a.b.c": 7.5}}),
+        (mes_variables.set_str_value, "world", {"set": {"a.b.c": "world"}}),
+        (mes_variables.set_bool_value, True, {"set": {"a.b.c": True}}),
+        (mes_variables.set_int_arr, [1, 2], {"set": {"a.b.c": [1, 2]}}),
+        (mes_variables.set_float_arr, [1.5], {"set": {"a.b.c": [1.5]}}),
+        (mes_variables.set_str_arr, ["a"], {"set": {"a.b.c": ["a"]}}),
+        (mes_variables.set_bool_arr, [True], {"set": {"a.b.c": [True]}}),
+        (mes_variables.delete_variable, None, {"delete": ["a.b.c"]}),
+    ],
+)
+def test_typed_variable_setters_and_delete_success(setter, value, payload):
+    calls = []
+
+    def fake_request(method, url, **kwargs):
+        calls.append((method, url, kwargs))
+        return FakeResponse(envelope(data={"a": {"b": {"c": value}}}))
+
+    import unittest.mock
+
+    with unittest.mock.patch(
+        "modules.mes_contstant.requests.request", side_effect=fake_request
+    ):
+        message = Out()
+        if setter is mes_variables.delete_variable:
+            assert setter(message, "a.b.c") is True
+        else:
+            assert setter(message, value, "a.b.c") is True
+        assert message.value == "成功"
+    method, url, kwargs = calls[0]
+    assert method == "PATCH"
+    assert url == "http://127.0.0.1:8000/api/open-variables/update"
+    assert kwargs["json"] == payload
+
+
+def test_typed_variable_setter_business_failure_returns_false(monkeypatch):
+    install_fake_request(
         monkeypatch,
-        FakeResponse(envelope(True)),
-        FakeResponse(envelope(True)),
+        FakeResponse(envelope(False, "400", "参数错误", None)),
     )
-
-    assert mes_dashboard.send_test_start("D100-1", 0, 0, None) is True
-    assert mes_dashboard.send_test_end("D100-1", 0, 0, "", 1) is True
-    assert calls[0][2]["json"]["barcode"] == "/"
-    assert calls[1][2]["json"]["barcode"] == "/"
+    message = Out()
+    assert mes_variables.set_int_value(message, 7, "a.b.c") is False
+    assert message.value == "参数错误"

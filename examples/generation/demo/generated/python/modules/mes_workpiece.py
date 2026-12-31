@@ -52,13 +52,13 @@ def _empty_context() -> WorkpieceContext:
 
 
 def inbound_workpiece(
+    message: Out[str],
+    data: Out[WorkpieceContext],
     barcodes: list[str],
     traycode: str,
     devicecode: str,
     componentcode: str,
     processcode: str,
-    data: Out[WorkpieceContext],
-    message: Out[str],
     stepon: str = "",
 ) -> bool:
     """建立工件当前在制记录；业务失败返回 False。"""
@@ -85,8 +85,8 @@ def inbound_workpiece(
 
 
 def get_workpiece_context(
-    data: Out[WorkpieceContext],
     message: Out[str],
+    data: Out[WorkpieceContext],
     barcode: str = "/",
     traycode: str = "/",
 ) -> bool:

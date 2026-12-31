@@ -31,7 +31,13 @@ namespace Py.Mes_test_report
         /// <summary>
         /// 上传 MES 测试报告；业务失败返回 False，协议异常抛出异常。
         /// </summary>
-        public static bool upload_test_report(TestReportUploadRequest request) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_test_report.upload_test_report", new JsonObject { ["request"] = JsonSerializer.SerializeToNode(request) });
+        public static bool upload_test_report(out string message, TestReportUploadRequest request)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_test_report.upload_test_report", new JsonObject { ["request"] = JsonSerializer.SerializeToNode(request) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_test_report.upload_test_report");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
     }
 }

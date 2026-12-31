@@ -110,9 +110,9 @@ def _empty_fixture_info() -> FixtureInfo:
 
 
 def get_fixture_code(
-    fixture_number: str,
-    data: Out[FixtureInfo],
     message: Out[str],
+    data: Out[FixtureInfo],
+    fixture_number: str,
 ) -> bool:
     """按治具识别编号查询治具信息；业务失败返回 False。"""
     operation = "GET /api/fixture/code"

@@ -13,14 +13,14 @@ namespace Py.Mes_fixture
         /// <summary>
         /// 按治具识别编号查询治具信息；业务失败返回 False。
         /// </summary>
-        public static bool get_fixture_code(string fixture_number, out FixtureInfo data, out string message)
+        public static bool get_fixture_code(out string message, out FixtureInfo data, string fixture_number)
         {
             var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_fixture.get_fixture_code", new JsonObject { ["fixture_number"] = JsonValue.Create(fixture_number) });
-            var __rpc_output_0 = __rpc_response.GetOutput<FixtureInfo>("data");
-            var __rpc_output_1 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<FixtureInfo>("data");
             var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_fixture.get_fixture_code");
-            data = __rpc_output_0;
-            message = __rpc_output_1;
+            message = __rpc_output_0;
+            data = __rpc_output_1;
             return __rpc_return;
         }
 

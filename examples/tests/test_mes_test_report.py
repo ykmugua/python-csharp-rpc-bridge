@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from python_csharp_rpc_bridge import Out
 from modules import mes_contstant, mes_test_report
 from modules.mes_test_report import (
     TestReportUploadRequest as UploadRequest,
@@ -268,7 +269,7 @@ def test_upload_test_report_posts_payload_in_mes_order(monkeypatch):
 
     monkeypatch.setattr(mes_contstant, "request_envelope", fake_request_envelope)
 
-    assert upload_test_report(request) is True
+    assert upload_test_report(Out(), request) is True
     method, path, body, params = calls[0]
     assert method == "POST"
     assert path == "/api/v1/test-results"
@@ -293,7 +294,9 @@ def test_upload_test_report_returns_false_for_business_failure(monkeypatch):
         },
     )
 
-    assert upload_test_report(request) is False
+    message = Out()
+    assert upload_test_report(message, request) is False
+    assert message.value == "测试报告上传失败"
 
 
 def test_upload_test_report_normalizes_optional_fields(monkeypatch):
@@ -314,7 +317,7 @@ def test_upload_test_report_normalizes_optional_fields(monkeypatch):
 
     monkeypatch.setattr(mes_contstant, "request_envelope", fake_request_envelope)
 
-    assert upload_test_report(request) is True
+    assert upload_test_report(Out(), request) is True
     assert captured["fixturecode"] == "/"
     assert captured["fixtureunit"] == "/"
     assert captured["programcode"] == "/"
@@ -340,7 +343,7 @@ def test_upload_test_report_rejects_invalid_required_fields(field, value):
     )
 
     with pytest.raises(ValueError, match=field):
-        upload_test_report(request)
+        upload_test_report(Out(), request)
 
 
 @pytest.mark.parametrize(
@@ -359,7 +362,7 @@ def test_upload_test_report_rejects_invalid_enum_flags(field, value):
     )
 
     with pytest.raises(ValueError, match=field):
-        upload_test_report(request)
+        upload_test_report(Out(), request)
 
 
 @pytest.mark.parametrize(
@@ -378,7 +381,7 @@ def test_upload_test_report_rejects_invalid_details(details):
     request = make_upload_request(details)
 
     with pytest.raises(ValueError, match="details"):
-        upload_test_report(request)
+        upload_test_report(Out(), request)
 
 def test_set_test_report_info_updates_first_group_only():
     original = make_upload_request(parse_test_report_details(str(RAW_REPORT)))
@@ -463,7 +466,7 @@ def test_setters_defer_validation_to_upload():
     invalid = set_test_report_result_info(invalid, "", "/", 2, "[]", 2)
 
     with pytest.raises(ValueError, match="barcode"):
-        upload_test_report(invalid)
+        upload_test_report(Out(), invalid)
 
 def test_setters_accept_none_request_and_build_request_step_by_step():
     details = '[{"TestResult": 1}]'
@@ -530,7 +533,7 @@ def test_upload_test_report_rejects_invalid_program_fields(
     )
 
     with pytest.raises(ValueError):
-        upload_test_report(request)
+        upload_test_report(Out(), request)
 
 
 def test_upload_test_report_accepts_program_without_plan(monkeypatch):
@@ -551,7 +554,7 @@ def test_upload_test_report_accepts_program_without_plan(monkeypatch):
         },
     )
 
-    assert upload_test_report(request) is True
+    assert upload_test_report(Out(), request) is True
 
 def test_upload_test_report_logs_structured_request_and_rejects_null(monkeypatch):
     request = make_upload_request(parse_test_report_details(str(RAW_REPORT)))
@@ -573,11 +576,13 @@ def test_upload_test_report_logs_structured_request_and_rejects_null(monkeypatch
         },
     )
 
-    assert upload_test_report(request) is True
-    assert logged["request"]["barcode"] == "SN001"
-    assert logged["request"]["result"] == 1
+    message = Out()
+    assert upload_test_report(message, request) is True
+    assert message.value == "上传成功"
     assert logged["success"] is True
     assert logged["code"] == "200"
+    assert logged["response_message"] == "上传成功"
+    assert "request" not in logged
 
     with pytest.raises(ValueError, match="request must not be null"):
-        upload_test_report(None)
+        upload_test_report(Out(), None)

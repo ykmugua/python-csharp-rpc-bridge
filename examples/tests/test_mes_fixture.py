@@ -5,6 +5,7 @@ import requests
 
 from modules import mes_fixture
 from modules.mes_contstant import REQUESTS_HEADER, REQUESTS_TIMEROUT
+from python_csharp_rpc_bridge import Out
 
 
 class FakeResponse:
@@ -72,10 +73,10 @@ def test_get_fixture_code_success_fills_out_dto_and_message(monkeypatch):
         monkeypatch,
         FakeResponse(envelope(data=fixture_payload())),
     )
-    data = mes_fixture.Out()
-    message = mes_fixture.Out()
+    message = Out()
+    data = Out()
 
-    assert mes_fixture.get_fixture_code("NB-NO-001", data, message) is True
+    assert mes_fixture.get_fixture_code(message, data, "NB-NO-001") is True
     assert message.value == "成功"
 
     info = data.value
@@ -86,10 +87,10 @@ def test_get_fixture_code_success_fills_out_dto_and_message(monkeypatch):
     assert info.unit_count == 2
     assert info.enabled is True
     assert info.remark == ""
-    assert [(item.fixture_unit_no, item.enabled, item.usage_count, item.usage_limit_reached) for item in info.testunit_states] == [
-        (0, True, 12, False),
-        (1, False, 100, True),
-    ]
+    assert [
+        (item.fixture_unit_no, item.enabled, item.usage_count, item.usage_limit_reached)
+        for item in info.testunit_states
+    ] == [(0, True, 12, False), (1, False, 100, True)]
 
     method, url, kwargs = calls[0]
     assert method == "GET"
@@ -100,22 +101,17 @@ def test_get_fixture_code_success_fills_out_dto_and_message(monkeypatch):
     assert kwargs["timeout"] == REQUESTS_TIMEROUT
 
 
-def test_get_fixture_code_business_failure_returns_false_and_fills_message(monkeypatch):
+def test_get_fixture_code_business_failure_returns_false_and_empty_data(monkeypatch):
     install_fake_request(
         monkeypatch,
         FakeResponse(
-            envelope(
-                success=False,
-                code="404",
-                message="未找到识别编号对应的治具",
-                data=None,
-            )
+            envelope(False, "404", "未找到识别编号对应的治具", None)
         ),
     )
-    data = mes_fixture.Out()
-    message = mes_fixture.Out()
+    message = Out()
+    data = Out()
 
-    assert mes_fixture.get_fixture_code("UNKNOWN", data, message) is False
+    assert mes_fixture.get_fixture_code(message, data, "UNKNOWN") is False
     assert message.value == "未找到识别编号对应的治具"
     empty = data.value
     assert empty.fixture_code == ""
@@ -127,16 +123,13 @@ def test_get_fixture_code_business_failure_returns_false_and_fills_message(monke
 def test_get_fixture_code_http_failure_raises_protocol_error(monkeypatch):
     install_fake_request(
         monkeypatch,
-        FakeResponse(
-            envelope(False, "500", "MES 内部错误", None),
-            status_code=500,
-        ),
+        FakeResponse(envelope(False, "500", "MES 内部错误", None), status_code=500),
     )
-    data = mes_fixture.Out()
-    message = mes_fixture.Out()
+    message = Out()
+    data = Out()
 
     with pytest.raises(RuntimeError, match="HTTP 500.*500.*MES 内部错误"):
-        mes_fixture.get_fixture_code("NB-NO-001", data, message)
+        mes_fixture.get_fixture_code(message, data, "NB-NO-001")
 
 
 def test_get_fixture_code_invalid_envelope_raises_protocol_error(monkeypatch):
@@ -144,35 +137,26 @@ def test_get_fixture_code_invalid_envelope_raises_protocol_error(monkeypatch):
         monkeypatch,
         FakeResponse({"success": True, "code": "200"}),
     )
-    data = mes_fixture.Out()
-    message = mes_fixture.Out()
+    message = Out()
+    data = Out()
 
     with pytest.raises(RuntimeError, match="missing data, message"):
-        mes_fixture.get_fixture_code("NB-NO-001", data, message)
+        mes_fixture.get_fixture_code(message, data, "NB-NO-001")
 
 
 def test_get_fixture_code_network_failure_raises_protocol_error(monkeypatch):
-    install_fake_request(
-        monkeypatch,
-        requests.ConnectionError("connection refused"),
-    )
-    data = mes_fixture.Out()
-    message = mes_fixture.Out()
+    install_fake_request(monkeypatch, requests.ConnectionError("connection refused"))
+    message = Out()
+    data = Out()
 
     with pytest.raises(RuntimeError, match="request failed: connection refused"):
-        mes_fixture.get_fixture_code("NB-NO-001", data, message)
+        mes_fixture.get_fixture_code(message, data, "NB-NO-001")
 
 
 def test_get_fixture_code_invalid_success_data_raises_protocol_error(monkeypatch):
-    install_fake_request(
-        monkeypatch,
-        FakeResponse(envelope(data=[])),
-    )
-    data = mes_fixture.Out()
-    message = mes_fixture.Out()
+    install_fake_request(monkeypatch, FakeResponse(envelope(data=[])))
+    message = Out()
+    data = Out()
 
-    with pytest.raises(
-        RuntimeError,
-        match="response data is not an object",
-    ):
-        mes_fixture.get_fixture_code("NB-NO-001", data, message)
+    with pytest.raises(RuntimeError, match="response data is not an object"):
+        mes_fixture.get_fixture_code(message, data, "NB-NO-001")

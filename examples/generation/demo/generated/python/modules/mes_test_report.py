@@ -7,6 +7,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 from modules import mes_contstant
+from python_csharp_rpc_bridge import Out
 from python_csharp_rpc_bridge.runtime_log import log_info
 
 
@@ -400,7 +401,10 @@ def _build_upload_payload(request: TestReportUploadRequest) -> dict:
     }
 
 
-def upload_test_report(request: TestReportUploadRequest) -> bool:
+def upload_test_report(
+    message: Out[str],
+    request: TestReportUploadRequest,
+) -> bool:
     """上传 MES 测试报告；业务失败返回 False，协议异常抛出异常。"""
     if request is None:
         raise ValueError("request must not be null")
@@ -410,10 +414,11 @@ def upload_test_report(request: TestReportUploadRequest) -> bool:
         "/api/v1/test-results",
         body=payload,
     )
+    message.value = response["message"]
     log_info(
         "MES 测试报告上传结果",
         success=response["success"],
         code=response["code"],
         response_message=response["message"],
     )
-    return bool(response["success"])
+    return response["success"]

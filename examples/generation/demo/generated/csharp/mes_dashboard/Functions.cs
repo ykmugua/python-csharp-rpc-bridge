@@ -11,39 +11,65 @@ namespace Py.Mes_dashboard
     public static class Mes_dashboard_Functions
     {
         /// <summary>
-        /// 发送心跳
+        /// 发送心跳并返回工位状态；业务失败返回 False。
         /// </summary>
-        public static bool send_hearbeats(string device_id, int stationunit, ref bool is_enable)
+        public static bool send_hearbeats(out string message, out StationHeartbeat data, string device_id, int stationunit)
         {
-            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_dashboard.send_hearbeats", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["is_enable"] = JsonValue.Create(is_enable) });
-            var __rpc_output_0 = __rpc_response.GetOutput<bool>("is_enable");
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_dashboard.send_hearbeats", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_output_1 = __rpc_response.GetOutput<StationHeartbeat>("data");
             var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_dashboard.send_hearbeats");
-            is_enable = __rpc_output_0;
+            message = __rpc_output_0;
+            data = __rpc_output_1;
             return __rpc_return;
         }
 
         /// <summary>
-        /// 发送测试开始
+        /// 发送测试开始；业务失败返回 False。
         /// </summary>
-        public static bool send_test_start(string device_id, int stationunit, int fixtureunit, string barcode) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_dashboard.send_test_start", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode) });
+        public static bool send_test_start(out string message, string device_id, int stationunit, int fixtureunit, string barcode)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_dashboard.send_test_start", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_dashboard.send_test_start");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按组发送测试开始
+        /// 按组发送测试开始；第一条业务失败立即停止。
         /// </summary>
-        public static bool send_test_group_start(string device_id, int stationunit, string[] barcodes) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_dashboard.send_test_group_start", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["barcodes"] = JsonSerializer.SerializeToNode(barcodes) });
+        public static bool send_test_group_start(out string message, string device_id, int stationunit, string[] barcodes)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_dashboard.send_test_group_start", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["barcodes"] = JsonSerializer.SerializeToNode(barcodes) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_dashboard.send_test_group_start");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 发送测试结束
+        /// 发送测试结束；业务失败返回 False。
         /// </summary>
-        public static bool send_test_end(string device_id, int stationunit, int fixtureunit, string barcode, int result) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_dashboard.send_test_end", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode), ["result"] = JsonValue.Create(result) });
+        public static bool send_test_end(out string message, string device_id, int stationunit, int fixtureunit, string barcode, int result)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_dashboard.send_test_end", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["fixtureunit"] = JsonValue.Create(fixtureunit), ["barcode"] = JsonValue.Create(barcode), ["result"] = JsonValue.Create(result) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_dashboard.send_test_end");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
 
         /// <summary>
-        /// 按组发送测试结束
+        /// 按组发送测试结束；第一条业务失败立即停止。
         /// </summary>
-        public static bool send_test_group_end(string device_id, int stationunit, string[] barcodes, int[] results) =>
-            ModulePlatform.PyfRpc.Runtime.Client.Invoke<bool>("modules.mes_dashboard.send_test_group_end", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["barcodes"] = JsonSerializer.SerializeToNode(barcodes), ["results"] = JsonSerializer.SerializeToNode(results) });
+        public static bool send_test_group_end(out string message, string device_id, int stationunit, string[] barcodes, int[] results)
+        {
+            var __rpc_response = ModulePlatform.PyfRpc.Runtime.Client.InvokeWithOutputs("modules.mes_dashboard.send_test_group_end", new JsonObject { ["device_id"] = JsonValue.Create(device_id), ["stationunit"] = JsonValue.Create(stationunit), ["barcodes"] = JsonSerializer.SerializeToNode(barcodes), ["results"] = JsonSerializer.SerializeToNode(results) });
+            var __rpc_output_0 = __rpc_response.GetOutput<string>("message");
+            var __rpc_return = __rpc_response.GetResult<bool>("modules.mes_dashboard.send_test_group_end");
+            message = __rpc_output_0;
+            return __rpc_return;
+        }
     }
 }

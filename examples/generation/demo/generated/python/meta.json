@@ -7,7 +7,7 @@
       "name": "mes_dashboard",
       "python_module": "modules.mes_dashboard",
       "namespace": "Py.Mes_dashboard",
-      "source_hash": "a494536fd81f170111b5e74f0f44bf22b85bae6fc83ac62004deab9a6e1dab22",
+      "source_hash": "e11e161125a529d1836a6be3878b8d7033999e9d65a31a4b3e9b5ed69b1643b4",
       "doc": "MES设备面板相关函数",
       "functions": [
         {
@@ -406,7 +406,7 @@
       "name": "mes_fixture",
       "python_module": "modules.mes_fixture",
       "namespace": "Py.Mes_fixture",
-      "source_hash": "62843815b22e07e91d11fe033082367c272235cf64b19454244272e919056e72",
+      "source_hash": "6912040c28f58144d606a0eeef82ea4d3293a0747670431f090ccf26fe809108",
       "doc": "MES 治具设备端 API RPC 客户端。",
       "functions": [
         {
@@ -1311,7 +1311,7 @@
       "name": "mes_variables",
       "python_module": "modules.mes_variables",
       "namespace": "Py.Mes_variables",
-      "source_hash": "c441fdc086f345e1bf9611737b49f2445bf28a3f90e25386ee1d079b0d87ebee",
+      "source_hash": "64fee29bc50b662504e843cec7b8d62cd304554ffc91f2637008e81912e087bc",
       "doc": "MES开放性变量相关函数",
       "functions": [
         {
@@ -1791,7 +1791,7 @@
       "name": "mes_workpiece",
       "python_module": "modules.mes_workpiece",
       "namespace": "Py.Mes_workpiece",
-      "source_hash": "134de507c4fd9c2e0e3771293bf33fd07bdc8fb7c49b3b347a13d188dea73193",
+      "source_hash": "e4edea81e803a40c045b42690e327a3418edf872c4a6947e4087d73c8959d651",
       "doc": "MES 工件设备端 API RPC 客户端。",
       "functions": [
         {

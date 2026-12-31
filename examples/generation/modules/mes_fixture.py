@@ -1,7 +1,5 @@
 """MES 治具设备端 API RPC 客户端。"""
 
-from os import name
-
 from python_csharp_rpc_bridge import Out
 
 from modules.mes_contstant import request_envelope

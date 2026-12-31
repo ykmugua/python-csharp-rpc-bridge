@@ -2,7 +2,7 @@
 
 from python_csharp_rpc_bridge import Out
 
-from modules.mes_contstant import request_envelope
+from modules import mes_contstant
 
 
 class StationHeartbeat:
@@ -34,38 +34,17 @@ def _barcode_text(value: object) -> str:
     return text if text else "/"
 
 
-def _required_text(data: dict, field: str) -> str:
-    value = data.get(field)
-    if not isinstance(value, str):
-        raise RuntimeError(f"response data field {field} must be a string")
-    return value
-
-
-def _required_int(data: dict, field: str) -> int:
-    value = data.get(field)
-    if type(value) is not int:
-        raise RuntimeError(f"response data field {field} must be an integer")
-    return value
-
-
-def _required_bool(data: dict, field: str) -> bool:
-    value = data.get(field)
-    if type(value) is not bool:
-        raise RuntimeError(f"response data field {field} must be a boolean")
-    return value
-
-
 def _parse_heartbeat(data: object) -> StationHeartbeat:
     if not isinstance(data, dict):
         raise RuntimeError("response data is not an object")
     return StationHeartbeat(
-        _required_text(data, "device_id"),
-        _required_int(data, "station_no"),
-        _required_bool(data, "enabled"),
-        _required_bool(data, "online"),
-        _required_text(data, "status"),
-        _required_int(data, "heartbeat_timeout_seconds"),
-        _required_text(data, "last_seen_at"),
+        mes_contstant._required_text(data.get("device_id"), "device_id"),
+        mes_contstant._required_int(data.get("station_no"), "station_no"),
+        mes_contstant._required_bool(data.get("enabled"), "enabled"),
+        mes_contstant._required_bool(data.get("online"), "online"),
+        mes_contstant._required_text(data.get("status"), "status"),
+        mes_contstant._required_int(data.get("heartbeat_timeout_seconds"), "heartbeat_timeout_seconds"),
+        mes_contstant._required_text(data.get("last_seen_at"), "last_seen_at"),
     )
 
 
@@ -74,7 +53,7 @@ def _empty_heartbeat() -> StationHeartbeat:
 
 
 def _post_with_message(path: str, body: dict, message: Out[str]) -> bool:
-    payload = request_envelope("POST", path, body=body)
+    payload = mes_contstant.request_envelope("POST", path, body=body)
     message.value = payload["message"]
     return payload["success"]
 
@@ -87,7 +66,7 @@ def send_hearbeats(
 ) -> bool:
     """发送心跳并返回工位状态；业务失败返回 False。"""
     operation = "POST /api/device/heartbeat"
-    payload = request_envelope(
+    payload = mes_contstant.request_envelope(
         "POST",
         "/api/device/heartbeat",
         body={"device_id": device_id, "stationunit": stationunit},

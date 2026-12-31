@@ -71,6 +71,79 @@ def require_envelope_success(payload: dict, operation: str):
     )
 
 
+def _required_text(value: object, field: str) -> str:
+    if not isinstance(value, str):
+        raise RuntimeError(f"response data field {field} must be a string")
+    return value
+
+
+def _optional_text(value: object, field: str) -> str:
+    if value is None:
+        return "/"
+    if not isinstance(value, str):
+        raise RuntimeError(f"response data field {field} must be a string or null")
+    return value
+
+
+def _required_int(value: object, field: str) -> int:
+    if type(value) is not int:
+        raise RuntimeError(f"response data field {field} must be an integer")
+    return value
+
+
+def _required_bool(value: object, field: str) -> bool:
+    if type(value) is not bool:
+        raise RuntimeError(f"response data field {field} must be a boolean")
+    return value
+
+
+def _strict_int(value: object, field: str) -> int:
+    if type(value) is not int:
+        raise RuntimeError(f"response data field {field} must be an integer")
+    return value
+
+
+def _strict_float(value: object, field: str) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise RuntimeError(f"response data field {field} must be a number")
+    return float(value)
+
+
+def _strict_bool(value: object, field: str) -> bool:
+    if type(value) is not bool:
+        raise RuntimeError(f"response data field {field} must be a boolean")
+    return value
+
+
+def _strict_str(value: object, field: str) -> str:
+    if not isinstance(value, str):
+        raise RuntimeError(f"response data field {field} must be a string")
+    return value
+
+
+def _strict_int_arr(value: object) -> list[int]:
+    if not isinstance(value, list):
+        raise RuntimeError("response data must be an integer array")
+    return [_strict_int(item, "item") for item in value]
+
+
+def _strict_float_arr(value: object) -> list[float]:
+    if not isinstance(value, list):
+        raise RuntimeError("response data must be a number array")
+    return [_strict_float(item, "item") for item in value]
+
+
+def _strict_bool_arr(value: object) -> list[bool]:
+    if not isinstance(value, list):
+        raise RuntimeError("response data must be a boolean array")
+    return [_strict_bool(item, "item") for item in value]
+
+
+def _strict_str_arr(value: object) -> list[str]:
+    if not isinstance(value, list):
+        raise RuntimeError("response data must be a string array")
+    return [_strict_str(item, "item") for item in value]
+
 def _format_error_payload(payload: object) -> str:
     if not isinstance(payload, dict):
         return ""

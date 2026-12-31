@@ -4,12 +4,12 @@ import json
 
 from python_csharp_rpc_bridge import Out
 
-from modules.mes_contstant import request_envelope
+from modules import mes_contstant
 
 
 def _get_variables(variable_path: str) -> dict:
     """按路径查询变量并返回统一响应信封。"""
-    return request_envelope(
+    return mes_contstant.request_envelope(
         "GET",
         "/api/open-variables/query",
         params={"path": variable_path} if variable_path else None,
@@ -24,59 +24,11 @@ def _update_variables(payload_json: str) -> dict:
         raise ValueError(f"invalid payload_json: {exc}") from exc
     if not isinstance(payload, dict):
         raise ValueError("payload_json must be a JSON object")
-    return request_envelope(
+    return mes_contstant.request_envelope(
         "PATCH",
         "/api/open-variables/update",
         body=payload,
     )
-
-
-def _strict_int(value: object) -> int:
-    if type(value) is not int:
-        raise RuntimeError("response data must be an integer")
-    return value
-
-
-def _strict_float(value: object) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise RuntimeError("response data must be a number")
-    return float(value)
-
-
-def _strict_bool(value: object) -> bool:
-    if type(value) is not bool:
-        raise RuntimeError("response data must be a boolean")
-    return value
-
-
-def _strict_str(value: object) -> str:
-    if not isinstance(value, str):
-        raise RuntimeError("response data must be a string")
-    return value
-
-
-def _strict_int_arr(value: object) -> list[int]:
-    if not isinstance(value, list):
-        raise RuntimeError("response data must be an integer array")
-    return [_strict_int(item) for item in value]
-
-
-def _strict_float_arr(value: object) -> list[float]:
-    if not isinstance(value, list):
-        raise RuntimeError("response data must be a number array")
-    return [_strict_float(item) for item in value]
-
-
-def _strict_bool_arr(value: object) -> list[bool]:
-    if not isinstance(value, list):
-        raise RuntimeError("response data must be a boolean array")
-    return [_strict_bool(item) for item in value]
-
-
-def _strict_str_arr(value: object) -> list[str]:
-    if not isinstance(value, list):
-        raise RuntimeError("response data must be a string array")
-    return [_strict_str(item) for item in value]
 
 
 def _send_update(payload_json: str, message: Out[str]) -> bool:
@@ -171,7 +123,7 @@ def get_int_value(
     if not payload["success"]:
         data.value = 0
         return False
-    data.value = _strict_int(payload["data"])
+    data.value = mes_contstant._strict_int(payload["data"], "data")
     return True
 
 
@@ -184,7 +136,7 @@ def get_float_value(
     if not payload["success"]:
         data.value = 0.0
         return False
-    data.value = _strict_float(payload["data"])
+    data.value = mes_contstant._strict_float(payload["data"], "data")
     return True
 
 
@@ -197,7 +149,7 @@ def get_str_value(
     if not payload["success"]:
         data.value = ""
         return False
-    data.value = _strict_str(payload["data"])
+    data.value = mes_contstant._strict_str(payload["data"], "data")
     return True
 
 
@@ -210,7 +162,7 @@ def get_bool_value(
     if not payload["success"]:
         data.value = False
         return False
-    data.value = _strict_bool(payload["data"])
+    data.value = mes_contstant._strict_bool(payload["data"], "data")
     return True
 
 
@@ -223,7 +175,7 @@ def get_int_arr(
     if not payload["success"]:
         data.value = []
         return False
-    data.value = _strict_int_arr(payload["data"])
+    data.value = mes_contstant._strict_int_arr(payload["data"])
     return True
 
 
@@ -236,7 +188,7 @@ def get_float_arr(
     if not payload["success"]:
         data.value = []
         return False
-    data.value = _strict_float_arr(payload["data"])
+    data.value = mes_contstant._strict_float_arr(payload["data"])
     return True
 
 
@@ -249,7 +201,7 @@ def get_str_arr(
     if not payload["success"]:
         data.value = []
         return False
-    data.value = _strict_str_arr(payload["data"])
+    data.value = mes_contstant._strict_str_arr(payload["data"])
     return True
 
 
@@ -262,7 +214,7 @@ def get_bool_arr(
     if not payload["success"]:
         data.value = []
         return False
-    data.value = _strict_bool_arr(payload["data"])
+    data.value = mes_contstant._strict_bool_arr(payload["data"])
     return True
 
 

@@ -2,7 +2,7 @@
 
 from python_csharp_rpc_bridge import Out
 
-from modules.mes_contstant import request_envelope
+from modules import mes_contstant
 
 
 class WorkpieceContext:
@@ -23,13 +23,6 @@ class WorkpieceContext:
         self.barcodes: list[str] = barcodes
 
 
-def _required_text(data: dict, field: str) -> str:
-    value = data.get(field)
-    if not isinstance(value, str):
-        raise RuntimeError(f"response data field {field} must be a string")
-    return value
-
-
 def _parse_context(data: object) -> WorkpieceContext:
     if not isinstance(data, dict):
         raise RuntimeError("response data is not an object")
@@ -39,10 +32,10 @@ def _parse_context(data: object) -> WorkpieceContext:
     ):
         raise RuntimeError("response data field barcodes must be a string array")
     return WorkpieceContext(
-        _required_text(data, "traycode"),
-        _required_text(data, "componentcode"),
-        _required_text(data, "processcode"),
-        _required_text(data, "stepon"),
+        mes_contstant._required_text(data.get("traycode"), "traycode"),
+        mes_contstant._required_text(data.get("componentcode"), "componentcode"),
+        mes_contstant._required_text(data.get("processcode"), "processcode"),
+        mes_contstant._required_text(data.get("stepon"), "stepon"),
         list(barcodes_value),
     )
 
@@ -72,7 +65,7 @@ def inbound_workpiece(
     if stepon:
         body["stepon"] = stepon
     operation = "POST /api/workpiece/inbound"
-    payload = request_envelope("POST", "/api/workpiece/inbound", body=body)
+    payload = mes_contstant.request_envelope("POST", "/api/workpiece/inbound", body=body)
     message.value = payload["message"]
     if not payload["success"]:
         data.value = _empty_context()
@@ -97,7 +90,7 @@ def get_workpiece_context(
     if traycode != "/":
         params["traycode"] = traycode
     operation = "GET /api/workpiece/context"
-    payload = request_envelope(
+    payload = mes_contstant.request_envelope(
         "GET",
         "/api/workpiece/context",
         params=params or None,

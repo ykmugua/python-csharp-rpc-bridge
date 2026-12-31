@@ -786,7 +786,7 @@
       "name": "mes_test_report",
       "python_module": "modules.mes_test_report",
       "namespace": "Py",
-      "source_hash": "c324a5bf086e3c8935bba3acb2196f172b9f0c5ff11d140ca79a4da385d15470",
+      "source_hash": "429b26117fd7e5c327083025f87aa3cae2f12864ec31d35051b6f13c05aa7c3f",
       "doc": "MES 测试报告解析函数",
       "functions": [
         {
@@ -949,6 +949,27 @@
           ],
           "return_annotation": "bool",
           "doc": "上传 MES 测试报告；业务失败返回 False，协议异常抛出异常。"
+        },
+        {
+          "name": "calculate_datetime_diff",
+          "params": [
+            {
+              "name": "start",
+              "annotation": "datetime",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            },
+            {
+              "name": "end",
+              "annotation": "datetime",
+              "direction": "in",
+              "has_default": false,
+              "default": null
+            }
+          ],
+          "return_annotation": "str",
+          "doc": "计算时间差值，返回毫秒级时间文本"
         }
       ],
       "classes": [
@@ -1311,7 +1332,7 @@
       "name": "mes_variables",
       "python_module": "modules.mes_variables",
       "namespace": "Py",
-      "source_hash": "64fee29bc50b662504e843cec7b8d62cd304554ffc91f2637008e81912e087bc",
+      "source_hash": "3ecf96ab67a1a05833b0b434610cd7f63d2ff692b70747bd332759bb1c15b573",
       "doc": "MES开放性变量相关函数",
       "functions": [
         {
@@ -1791,7 +1812,7 @@
       "name": "mes_workpiece",
       "python_module": "modules.mes_workpiece",
       "namespace": "Py",
-      "source_hash": "e4edea81e803a40c045b42690e327a3418edf872c4a6947e4087d73c8959d651",
+      "source_hash": "5777f4b9fc09f646f94d1fd6db625e8e1aafcc99e3852a33ee0889367d1f25bb",
       "doc": "MES 工件设备端 API RPC 客户端。",
       "functions": [
         {
@@ -2037,7 +2058,7 @@
       "name": "sample",
       "python_module": "modules.sample",
       "namespace": "Py",
-      "source_hash": "66f726f8af800f366f52b6fa85ea1a34dbe7dbbe545342e1996dad09bb32d484",
+      "source_hash": "188db9ab77e0d621f8cbd928a088e04b10cca55e2e48e84708e334f3d51e9688",
       "doc": "示例函数",
       "functions": [
         {

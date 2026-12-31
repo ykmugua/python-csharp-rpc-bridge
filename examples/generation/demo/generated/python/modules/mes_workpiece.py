@@ -65,7 +65,9 @@ def inbound_workpiece(
     if stepon:
         body["stepon"] = stepon
     operation = "POST /api/workpiece/inbound"
-    payload = mes_contstant.request_envelope("POST", "/api/workpiece/inbound", body=body)
+    payload = mes_contstant.request_envelope(
+        "POST", "/api/workpiece/inbound", body=body
+    )
     message.value = payload["message"]
     if not payload["success"]:
         data.value = _empty_context()

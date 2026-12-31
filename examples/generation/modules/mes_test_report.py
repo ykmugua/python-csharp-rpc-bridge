@@ -6,6 +6,8 @@ import json
 import re
 from datetime import datetime
 from pathlib import Path
+
+from matplotlib.font_manager import json_dump
 from modules import mes_contstant
 from python_csharp_rpc_bridge import Out
 from python_csharp_rpc_bridge.runtime_log import log_info
@@ -408,6 +410,7 @@ def upload_test_report(
     """上传 MES 测试报告；业务失败返回 False，协议异常抛出异常。"""
     if request is None:
         raise ValueError("request must not be null")
+    log_info(request.__dict__)
     payload = _build_upload_payload(request)
     response = mes_contstant.request_envelope(
         "POST",
@@ -422,3 +425,11 @@ def upload_test_report(
         response_message=response["message"],
     )
     return response["success"]
+
+
+def calculate_datetime_diff(start: datetime, end: datetime) -> str:
+    """计算时间差值，返回毫秒级时间文本"""
+    diff = end - start
+    return f"{diff.total_seconds():.3f}"
+
+

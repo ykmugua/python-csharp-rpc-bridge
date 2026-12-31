@@ -69,9 +69,7 @@ def set_bool_value(message: Out[str], value: bool, variable_path: str) -> bool:
     )
 
 
-def set_int_arr(
-    message: Out[str], values: list[int], variable_path: str
-) -> bool:
+def set_int_arr(message: Out[str], values: list[int], variable_path: str) -> bool:
     """按路径设置单个整数数组变量；业务失败返回 False。"""
     return _send_update(
         json.dumps({"set": {variable_path: list(values)}}, ensure_ascii=False),
@@ -79,9 +77,7 @@ def set_int_arr(
     )
 
 
-def set_float_arr(
-    message: Out[str], values: list[float], variable_path: str
-) -> bool:
+def set_float_arr(message: Out[str], values: list[float], variable_path: str) -> bool:
     """按路径设置单个浮点数组变量；业务失败返回 False。"""
     return _send_update(
         json.dumps({"set": {variable_path: list(values)}}, ensure_ascii=False),
@@ -89,9 +85,7 @@ def set_float_arr(
     )
 
 
-def set_str_arr(
-    message: Out[str], values: list[str], variable_path: str
-) -> bool:
+def set_str_arr(message: Out[str], values: list[str], variable_path: str) -> bool:
     """按路径设置单个字符串数组变量；业务失败返回 False。"""
     return _send_update(
         json.dumps({"set": {variable_path: list(values)}}, ensure_ascii=False),
@@ -99,9 +93,7 @@ def set_str_arr(
     )
 
 
-def set_bool_arr(
-    message: Out[str], values: list[bool], variable_path: str
-) -> bool:
+def set_bool_arr(message: Out[str], values: list[bool], variable_path: str) -> bool:
     """按路径设置单个布尔数组变量；业务失败返回 False。"""
     return _send_update(
         json.dumps({"set": {variable_path: list(values)}}, ensure_ascii=False),
@@ -114,9 +106,7 @@ def delete_variable(message: Out[str], variable_path: str) -> bool:
     return _send_update(json.dumps({"delete": [variable_path]}), message)
 
 
-def get_int_value(
-    message: Out[str], data: Out[int], variable_path: str
-) -> bool:
+def get_int_value(message: Out[str], data: Out[int], variable_path: str) -> bool:
     """按路径读取单个整数变量；业务失败返回 False。"""
     payload = _get_variables(variable_path)
     message.value = payload["message"]
@@ -127,9 +117,7 @@ def get_int_value(
     return True
 
 
-def get_float_value(
-    message: Out[str], data: Out[float], variable_path: str
-) -> bool:
+def get_float_value(message: Out[str], data: Out[float], variable_path: str) -> bool:
     """按路径读取单个浮点变量；业务失败返回 False。"""
     payload = _get_variables(variable_path)
     message.value = payload["message"]
@@ -140,9 +128,7 @@ def get_float_value(
     return True
 
 
-def get_str_value(
-    message: Out[str], data: Out[str], variable_path: str
-) -> bool:
+def get_str_value(message: Out[str], data: Out[str], variable_path: str) -> bool:
     """按路径读取单个字符串变量；业务失败返回 False。"""
     payload = _get_variables(variable_path)
     message.value = payload["message"]
@@ -153,9 +139,7 @@ def get_str_value(
     return True
 
 
-def get_bool_value(
-    message: Out[str], data: Out[bool], variable_path: str
-) -> bool:
+def get_bool_value(message: Out[str], data: Out[bool], variable_path: str) -> bool:
     """按路径读取单个布尔变量；业务失败返回 False。"""
     payload = _get_variables(variable_path)
     message.value = payload["message"]
@@ -166,9 +150,7 @@ def get_bool_value(
     return True
 
 
-def get_int_arr(
-    message: Out[str], data: Out[list[int]], variable_path: str
-) -> bool:
+def get_int_arr(message: Out[str], data: Out[list[int]], variable_path: str) -> bool:
     """按路径读取单个整数数组变量；业务失败返回 False。"""
     payload = _get_variables(variable_path)
     message.value = payload["message"]
@@ -192,9 +174,7 @@ def get_float_arr(
     return True
 
 
-def get_str_arr(
-    message: Out[str], data: Out[list[str]], variable_path: str
-) -> bool:
+def get_str_arr(message: Out[str], data: Out[list[str]], variable_path: str) -> bool:
     """按路径读取单个字符串数组变量；业务失败返回 False。"""
     payload = _get_variables(variable_path)
     message.value = payload["message"]
@@ -205,9 +185,7 @@ def get_str_arr(
     return True
 
 
-def get_bool_arr(
-    message: Out[str], data: Out[list[bool]], variable_path: str
-) -> bool:
+def get_bool_arr(message: Out[str], data: Out[list[bool]], variable_path: str) -> bool:
     """按路径读取单个布尔数组变量；业务失败返回 False。"""
     payload = _get_variables(variable_path)
     message.value = payload["message"]

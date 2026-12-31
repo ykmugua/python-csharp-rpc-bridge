@@ -41,6 +41,12 @@ namespace Py
             return __rpc_return;
         }
 
+        /// <summary>
+        /// 计算时间差值，返回毫秒级时间文本
+        /// </summary>
+        public static string calculate_datetime_diff(DateTime start, DateTime end) =>
+            ModulePlatform.PyfRpc.Runtime.Client.Invoke<string>("modules.mes_test_report.calculate_datetime_diff", new JsonObject { ["start"] = JsonValue.Create(start.ToString("O")), ["end"] = JsonValue.Create(end.ToString("O")) });
+
         /// <summary>Represents the by-value Python DTO TestReportUploadRequest.</summary>
         public sealed class TestReportUploadRequest
         {

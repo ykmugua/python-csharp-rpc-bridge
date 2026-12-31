@@ -1,9 +1,6 @@
 """示例函数"""
 
-from unittest import enterModuleContext
-
-from python_csharp_rpc_bridge import Ref, Out
-from python_csharp_rpc_bridge import log_info, log_warn, log_error
+from python_csharp_rpc_bridge import Ref
 import random
 
 
@@ -22,5 +19,5 @@ def random_number_arr(number_num: int, digit: int) -> list[str]:
 
 
 def random_num_out(data: Ref[float]) -> bool:
-    data.value = random.uniform(-5.0, 5.0)
+    data.value = random.uniform(-5.00, 5.00)
     return True
